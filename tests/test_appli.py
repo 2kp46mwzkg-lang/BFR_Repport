@@ -85,7 +85,7 @@ class Telephone:
     async def fermer_feuilles(self):
         await self.pg.evaluate('() => document.querySelectorAll(".sheet").forEach(s => s.remove())')
 
-    async def identite(self, prenom='Romuald', nom='TEST'):
+    async def identite(self, prenom='René', nom='TEST'):
         pg = self.pg
         await pg.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
         await pg.fill('[data-sk="technicien.prenom"]', prenom)
@@ -1114,10 +1114,10 @@ async def test_fiche_responsable_sav(nav, adresse):
         await pa.click('[data-a="sauvegarder-piece"]')
         await pa.wait_for_timeout(300)
     verifier(await pa.is_visible('#ficheManque'), 'l\'e-mail du technicien manque : l\'écran doit le dire')
-    await pa.fill('[data-k="envoi.nom"]', 'Romuald TORRES')
+    await pa.fill('[data-k="envoi.nom"]', 'René TISSOT')
     await pa.fill('[data-k="envoi.fonction"]', 'Technicien SAV')
     await pa.fill('[data-k="envoi.tel"]', '06 11 22 33 44')
-    await pa.fill('[data-k="envoi.email"]', 'romuald@exemple.fr')
+    await pa.fill('[data-k="envoi.email"]', 'rene@exemple.fr')
     # fiche complète d'un deuxième technicien sur site
     await pa.click('[data-a="fiche-ajouter-tech"]')
     await pa.wait_for_timeout(300)
@@ -1136,7 +1136,7 @@ async def test_fiche_responsable_sav(nav, adresse):
     await pa.click('[data-a="fiche-copier-message"]')
     await pa.wait_for_timeout(800)
     message = await pa.evaluate('navigator.clipboard.readText()')
-    for attendu in ['Bonjour Romuald,', 'Client : FROMAGERIE DU JURA', '4 × Roulement SKF 6205 (réf. SKF-6205-2RS)',
+    for attendu in ['Bonjour René,', 'Client : FROMAGERIE DU JURA', '4 × Roulement SKF 6205 (réf. SKF-6205-2RS)',
                     'prévue le 15/03/2099', 'Appeler M. Rivière', lien.split('#')[0] + '#fiche=z', 'Marc DUPUIS — Responsable SAV',
                     'Avec : Thomas BERNARD (Automaticien — 06 99 88 77 66)']:
         verifier(attendu in message, '« %s » absent du message de la fiche' % attendu[:60])
@@ -1165,13 +1165,13 @@ async def test_fiche_responsable_sav(nav, adresse):
     verifier('#fiche' not in pb.url, 'le lien doit être retiré de l\'adresse')
     await pb.click('.sheet.open [data-a="fiche-creer"]')
     await pb.wait_for_timeout(800)
-    await b.identite('Romuald', 'TORRES')
+    await b.identite('René', 'TISSOT')
     await pb.wait_for_timeout(600)
     r = await b.rapport_stocke()
     verifier(r['client']['nom'] == 'FROMAGERIE DU JURA' and r['client']['contact'] == 'M. Rivière', 'client : %s' % r['client'])
     verifier(r['machines'][0]['serie'] == 'SN-0387' and r['objet'] == 'Bruit anormal sur la découpe', 'machine / objet non repris')
     verifier(r['date'] == '2099-03-15' and r['typeIntervention'] == 'sav', 'date prévue / type : %s %s' % (r['date'], r.get('typeIntervention')))
-    verifier([(t['nom'], t['fonction']) for t in r['techniciens']] == [('Romuald TORRES', 'Technicien SAV'), ('Thomas BERNARD', 'Automaticien')],
+    verifier([(t['nom'], t['fonction']) for t in r['techniciens']] == [('René TISSOT', 'Technicien SAV'), ('Thomas BERNARD', 'Automaticien')],
              'techniciens : %s' % r['techniciens'])
     verifier([(p['denomination'], p['quantite'], p['prevue'], p['statut']) for p in r['pieces']] ==
              [('Roulement SKF 6205', 4, True, ''), ('Courroie SPZ 1250', 1, True, '')], 'pièces : %s' % r['pieces'])
@@ -1197,7 +1197,7 @@ async def test_fiche_responsable_sav(nav, adresse):
     verifier('Courroie SPZ 1250' not in plat, 'la pièce rapportée ne doit pas être au rapport')
     # iPhone (application de l'écran d'accueil) : coller le lien reçu
     await b.menu('recevoir-fiche')
-    await pb.fill('#ficheColle', 'Bonjour Romuald,\nTouchez ce lien :\n' + lien + '\nMarc')
+    await pb.fill('#ficheColle', 'Bonjour René,\nTouchez ce lien :\n' + lien + '\nMarc')
     await pb.click('[data-a="fiche-lire"]')
     await pb.wait_for_selector('.sheet.open [data-a="fiche-creer"]', timeout=5000)
     await b.fermer()
@@ -1214,7 +1214,7 @@ async def test_fiche_responsable_sav(nav, adresse):
     eq = (await pa.evaluate('JSON.parse(localStorage["sav3.fiche"])'))['envoi']['equipe'][0]
     verifier((eq['nom'], eq['fonction'], eq['tel'], eq['email']) == ('Thomas BERNARD', 'Automaticien', '06 99 88 77 66', 'thomas@exemple.fr'),
              'fiche technicien proposée incomplète : %s' % eq)
-    await pa.click('[data-a="fiche-destinataire"][data-nom="Romuald TORRES"]')
+    await pa.click('[data-a="fiche-destinataire"][data-nom="René TISSOT"]')
     await pa.wait_for_timeout(600)
     verifier(await pa.input_value('[data-k="envoi.tel"]') == '06 11 22 33 44', 'le destinataire choisi doit remplir sa fiche')
 
@@ -1321,9 +1321,9 @@ async def test_balayage_formation_fiches(nav, adresse):
 
     # --- responsable SAV : ancien format, propositions, fiche incomplète conservée, message court ---
     await pg.evaluate('''() => { const s = JSON.parse(localStorage["sav3.settings"]); s.role = "rsav"; localStorage["sav3.settings"] = JSON.stringify(s);
-      localStorage["sav3.fiche"] = JSON.stringify({ id: 'rold', client: { nom: 'ACME' }, envoi: { nom: 'Romuald TORRES', email: 'r@x.fr', autres: 'Thomas BERNARD, Julie MARTIN', consignes: '' } });
+      localStorage["sav3.fiche"] = JSON.stringify({ id: 'rold', client: { nom: 'ACME' }, envoi: { nom: 'René TISSOT', email: 'r@x.fr', autres: 'Thomas BERNARD, Julie MARTIN', consignes: '' } });
       localStorage["sav3.techniciensFiches"] = JSON.stringify([{ nom: 'Luc PETIT', fonction: 'Mécanicien', tel: '', email: '' },
-        { nom: 'Romuald TORRES', fonction: 'Automaticien', tel: '06', email: 'r@x.fr' }]); }''')
+        { nom: 'René TISSOT', fonction: 'Automaticien', tel: '06', email: 'r@x.fr' }]); }''')
     await pg.reload(wait_until='networkidle')
     await pg.wait_for_timeout(1200)
     await t.fermer_feuilles()
@@ -1334,7 +1334,7 @@ async def test_balayage_formation_fiches(nav, adresse):
     await pg.fill('[data-k="envoi.equipe.0.nom"]', '')
     await pg.type('[data-k="envoi.equipe.0.nom"]', 'r')
     await pg.wait_for_timeout(300)
-    verifier(not await pg.query_selector('#zoneEvenements [data-tech-nom="Romuald TORRES"]'), 'le destinataire ne doit pas être reproposé')
+    verifier(not await pg.query_selector('#zoneEvenements [data-tech-nom="René TISSOT"]'), 'le destinataire ne doit pas être reproposé')
     await pg.fill('[data-k="envoi.email"]', 'ancien@x.fr')
     await pg.fill('[data-k="envoi.nom"]', '')
     await pg.type('[data-k="envoi.nom"]', 'Luc')
@@ -1361,10 +1361,184 @@ async def test_balayage_formation_fiches(nav, adresse):
     return t
 
 
+async def test_techniciens_et_numero(nav, adresse):
+    """Responsable SAV : sa liste de techniciens rangée par site, et le N° d'intervention
+    de la fiche, qui devient le numéro du rapport du technicien."""
+    a = await Telephone(nav, adresse).ouvrir()
+    pa = a.pg
+    await a.ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=adresse.rstrip('/'))
+    await a.identite('Marc', 'DUPUIS')
+    await a.menu('reglages')
+    await pa.click('#cardRole input[value="rsav"]')
+    await pa.wait_for_timeout(2500)
+    await pa.wait_for_load_state('networkidle')
+    await a.fermer_feuilles()
+
+    # ---------- « Mes techniciens » ----------
+    await a.menu('techniciens')
+    verifier('Votre liste est vide' in await pa.inner_text('.sheet.open'), 'liste vide : explication attendue')
+
+    async def ajouter(nom, fonction, site, tel, email):
+        await pa.click('.sheet.open [data-a="tech-ajouter"]')
+        await pa.wait_for_selector('#techNom')
+        await pa.fill('#techNom', nom)
+        await pa.fill('#techFonction', fonction)
+        await pa.fill('#techSite', site)
+        await pa.fill('#techTel', tel)
+        await pa.fill('#techEmail', email)
+        await pa.click('.sheet.open [data-a="tech-enregistrer"]')
+        await pa.wait_for_timeout(300)
+    await ajouter('Thomas BERNARD', 'Automaticien', 'Blyes', '06 99 88 77 66', 'thomas@exemple.fr')
+    await ajouter('Julie MARTIN', 'Mécanicienne', 'Coulommiers', '06 55 44 33 22', 'julie@exemple.fr')
+    await ajouter('Luc PETIT', 'Électricien', 'blyes', '', '')           # même site, écrit autrement
+    await ajouter('Paul LEROY', 'Régleur', 'Agence Sud', '', 'paul@exemple.fr')
+    # doublon et nom vide refusés
+    await ajouter('thomas bernard', 'Autre', '', '', '')
+    verifier(await pa.is_visible('#techNom'), 'un doublon ne doit pas être enregistré')
+    await pa.fill('#techNom', '')
+    await pa.click('.sheet.open [data-a="tech-enregistrer"]')
+    await pa.wait_for_timeout(300)
+    verifier(await pa.is_visible('#techNom'), 'un technicien sans nom ne doit pas être enregistré')
+    await pa.click('.sheet.open [data-a="tech-retour"]')
+    await pa.wait_for_timeout(300)
+    liste = await pa.evaluate('JSON.parse(localStorage["sav3.techniciensFiches"])')
+    verifier(sorted((t['nom'], t['site']) for t in liste) == [('Julie MARTIN', 'Coulommiers'), ('Luc PETIT', 'Blyes'),
+             ('Paul LEROY', 'Agence Sud'), ('Thomas BERNARD', 'Blyes')], 'liste enregistrée : %s' % liste)
+    titres = await pa.eval_on_selector_all('.sheet.open .tech-groupe-titre', 'els => els.map(e => e.textContent.replace(/\\s+/g, " ").trim())')
+    verifier(titres == ['Agence Sud 1', 'Blyes 2', 'Coulommiers 1'], 'regroupement par site : %s' % titres)
+    # filtre par site, puis recherche
+    await pa.click('.sheet.open [data-a="tech-site"][data-site="blyes"]')
+    await pa.wait_for_timeout(200)
+    noms = await pa.eval_on_selector_all('.sheet.open .tech-nom', 'els => els.map(e => e.innerText)')
+    verifier(noms == ['Luc PETIT', 'Thomas BERNARD'], 'filtre Blyes : %s' % noms)
+    await pa.click('.sheet.open [data-a="tech-site"][data-site=""]')
+    await pa.fill('#techRech', 'mécani')
+    await pa.wait_for_timeout(200)
+    verifier(await pa.eval_on_selector_all('.sheet.open .tech-nom', 'els => els.map(e => e.innerText)') == ['Julie MARTIN'], 'recherche par fonction')
+    await pa.fill('#techRech', '')
+    await pa.wait_for_timeout(200)
+    # modifier puis retirer
+    await pa.click('.sheet.open [data-a="tech-modifier"][data-nom="Luc PETIT"]')
+    await pa.wait_for_selector('#techSite')
+    await pa.click('.sheet.open [data-a="tech-choisir-site"][data-site="Coulommiers"]')
+    await pa.click('.sheet.open [data-a="tech-enregistrer"]')
+    await pa.wait_for_timeout(300)
+    await pa.click('.sheet.open [data-a="tech-modifier"][data-nom="Luc PETIT"]')
+    await pa.wait_for_selector('[data-a="tech-supprimer"]')
+    await pa.click('.sheet.open [data-a="tech-supprimer"]')
+    await pa.wait_for_timeout(600)
+    noms = sorted(t['nom'] for t in await pa.evaluate('JSON.parse(localStorage["sav3.techniciensFiches"])'))
+    verifier(noms == ['Julie MARTIN', 'Paul LEROY', 'Thomas BERNARD'], 'technicien retiré : %s' % noms)
+    # petit écran : la liste tient dans la largeur
+    await pa.set_viewport_size({'width': 320, 'height': 640})
+    await pa.wait_for_timeout(300)
+    deb = await pa.evaluate('''() => { const p = document.querySelector('.sheet.open .panel');
+      return [...p.querySelectorAll('.tech-carte .btn')].filter(b => b.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length
+        + Math.max(0, p.scrollWidth - p.clientWidth); }''')
+    verifier(deb == 0, 'la liste des techniciens déborde à 320 px')
+    await pa.set_viewport_size({'width': 390, 'height': 844})
+    await a.fermer_feuilles()
+
+    # ---------- la fiche : destinataire et technicien sur site depuis la liste ----------
+    await a.client('FROMAGERIE DU JURA')
+    await pa.click('[data-a="fiche-liste-tech"]')
+    await pa.wait_for_selector('.sheet.open .tech-carte')
+    await pa.click('.sheet.open [data-a="tech-dest"][data-nom="Thomas BERNARD"]')
+    await pa.wait_for_timeout(300)
+    await pa.click('.sheet.open [data-a="tech-equipe"][data-nom="Julie MARTIN"]')
+    await pa.wait_for_timeout(300)
+    etats = await pa.eval_on_selector_all('.sheet.open .tech-etat', 'els => els.map(e => e.innerText)')
+    verifier(sorted(etats) == ['destinataire', 'sur site'], 'états dans la liste : %s' % etats)
+    await a.fermer_feuilles()
+    verifier(await pa.input_value('[data-k="envoi.email"]') == 'thomas@exemple.fr' and await pa.input_value('[data-k="envoi.site"]') == 'Blyes',
+             'le destinataire choisi dans la liste doit remplir sa fiche (avec le site)')
+    verifier(await pa.input_value('[data-k="envoi.equipe.0.nom"]') == 'Julie MARTIN', 'technicien sur site ajouté depuis la liste')
+    # propositions par site : « agen » → Paul LEROY (Agence Sud) ; Julie, déjà dans la fiche, n'est pas reproposée
+    await pa.click('[data-a="fiche-ajouter-tech"]')
+    await pa.wait_for_timeout(300)
+    await pa.type('[data-k="envoi.equipe.1.nom"]', 'agen')
+    await pa.wait_for_selector('#zoneEvenements [data-tech-nom="Paul LEROY"]', timeout=3000)
+    await pa.click('#zoneEvenements [data-tech-nom="Paul LEROY"]')
+    await pa.wait_for_timeout(500)
+    verifier(await pa.input_value('[data-k="envoi.equipe.1.site"]') == 'Agence Sud', 'site repris par la proposition')
+
+    # ---------- N° d'intervention ----------
+    await pa.click('[data-a="editer-client"] >> nth=0')
+    await pa.wait_for_timeout(300)
+    verifier(not await pa.query_selector('.sheet.open [data-a="num-suivant"]'), 'pas de proposition sans fiche numérotée')
+    await pa.fill('.sheet.open [data-fk="numeroIntervention"]', 'INT-2026-0042')
+    await pa.fill('.sheet.open [data-fk="date"]', '2099-04-02')
+    await pa.click('.sheet.open [data-a="ok"]')
+    await pa.wait_for_timeout(500)
+    verifier('N° INT-2026-0042' in await pa.inner_text('#hdrNum'), 'le N° d\'intervention doit être en tête : %s' % await pa.inner_text('#hdrNum'))
+    verifier('INT-2026-0042' in await pa.inner_text('#zoneEntete'), 'N° d\'intervention absent du récapitulatif')
+    await pa.wait_for_timeout(900)
+    await pa.click('[data-a="fiche-copier-message"]')
+    await pa.wait_for_timeout(800)
+    message = await pa.evaluate('navigator.clipboard.readText()')
+    for attendu in ['Voici la fiche de l\'intervention N° INT-2026-0042 prévue le 02/04/2099',
+                    'Avec : Julie MARTIN (Mécanicienne — Coulommiers — 06 55 44 33 22) ; Paul LEROY (Régleur — Agence Sud)']:
+        verifier(attendu in message, '« %s » absent du message' % attendu[:70])
+    mail = await pa.evaluate('APP.mailFiche()')
+    verifier('N%C2%B0%20INT-2026-0042' in mail['url'], 'N° d\'intervention absent de l\'objet de l\'e-mail')
+    await pa.click('[data-a="fiche-copier-lien"]')
+    await pa.wait_for_timeout(800)
+    lien = await pa.input_value('#ficheLien')
+    lu = await pa.evaluate('(l) => APP.Fiche.decoder(l).then(f => [f.numero, f.pour.site, f.techniciens.map(t => t.site)])', lien)
+    verifier(lu == ['INT-2026-0042', 'Blyes', ['Coulommiers', 'Agence Sud']], 'contenu du lien : %s' % lu)
+    # fiche suivante : numéro proposé, numéro déjà donné signalé
+    await pa.click('[data-a="fiche-nouvelle"]')
+    await pa.wait_for_timeout(800)
+    await pa.click('[data-a="editer-client"] >> nth=0')
+    await pa.wait_for_timeout(300)
+    prop = await pa.query_selector('.sheet.open [data-a="num-suivant"]')
+    verifier(prop and 'INT-2026-0043' in await prop.inner_text(), 'numéro suivant attendu : INT-2026-0043')
+    await prop.click()
+    verifier(await pa.input_value('.sheet.open [data-fk="numeroIntervention"]') == 'INT-2026-0043', 'numéro proposé non repris')
+    await pa.fill('.sheet.open [data-fk="numeroIntervention"]', 'int-2026-0042')
+    await pa.wait_for_timeout(200)
+    verifier(await pa.is_visible('#numInterAlerte') and 'FROMAGERIE DU JURA' in await pa.inner_text('#numInterAlerte'),
+             'un numéro déjà donné doit être signalé')
+    await a.fermer_feuilles()
+    await a.menu('historique')
+    verifier('N° INT-2026-0042 — FROMAGERIE DU JURA' in await pa.inner_text('.sheet.open'), 'N° absent des fiches préparées')
+    await a.fermer_feuilles()
+
+    # ---------- technicien : le N° d'intervention devient celui du rapport ----------
+    b = await Telephone(nav, lien).ouvrir()
+    pb = b.pg
+    await pb.wait_for_timeout(2500)
+    await pb.wait_for_selector('.sheet.open [data-a="fiche-creer"]', timeout=8000)
+    verifier('INT-2026-0042' in await pb.inner_text('.sheet.open'), 'N° absent de la fiche reçue')
+    await pb.click('.sheet.open [data-a="fiche-creer"]')
+    await pb.wait_for_timeout(800)
+    await b.identite('Thomas', 'BERNARD')
+    await pb.wait_for_timeout(600)
+    r = await b.rapport_stocke()
+    verifier(r['numero'] == 'INT-2026-0042' and r['numeroAuto'] is False, 'numéro du rapport : %s (%s)' % (r['numero'], r.get('numeroAuto')))
+    verifier([t['nom'] for t in r['techniciens']] == ['Thomas BERNARD', 'Julie MARTIN', 'Paul LEROY'], 'collègues : %s' % r['techniciens'])
+    b64 = await pb.evaluate('''async () => { const res = await Report.genererPDF(APP.rapport, APP.reglages, {});
+      const buf = new Uint8Array(await res.blob.arrayBuffer()); let s = ''; for (let k = 0; k < buf.length; k++) s += String.fromCharCode(buf[k]);
+      return btoa(s); }''')
+    plat = re.sub(r'\s+', ' ', '\n'.join(x.extract_text() or '' for x in PdfReader(io.BytesIO(base64.b64decode(b64))).pages))
+    verifier('INT-2026-0042' in plat, 'N° d\'intervention absent du rapport PDF')
+    # une seconde intervention depuis la même fiche : numéro distinct
+    await pb.goto(lien)
+    await pb.wait_for_selector('.sheet.open [data-a="fiche-creer"]', timeout=8000)
+    await pb.click('.sheet.open [data-a="fiche-creer"]')
+    await pb.wait_for_timeout(1000)
+    verifier((await b.rapport_stocke())['numero'] == 'INT-2026-0042-2', 'seconde intervention : numéro attendu INT-2026-0042-2')
+    await b.fermer()
+    await a.fermer()
+    a.erreurs += b.erreurs
+    a.dialogues_natifs += b.dialogues_natifs
+    return a
+
+
 TESTS = [test_identite_et_numeros, test_photos_conservees, test_rapport_pdf_et_word,
          test_historique_et_menage, test_reglages, test_sav_et_audit, test_dictee, test_import_clients,
          test_annuaire, test_chrono_plusieurs_jours, test_formation, test_fiche_responsable_sav,
-         test_balayage_formation_fiches]
+         test_balayage_formation_fiches, test_techniciens_et_numero]
 # BFR_TEST=nom_du_test : ne lancer qu'un seul test (ex. BFR_TEST=test_rapport_pdf_et_word)
 if os.environ.get('BFR_TEST'):
     TESTS = [f for f in TESTS if f.__name__ == os.environ['BFR_TEST']]

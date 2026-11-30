@@ -1,3 +1,32 @@
+# Responsable SAV : liste de techniciens par site, N° d'intervention — 29/10/2026
+
+- **Mes techniciens** (Menu du responsable SAV, ou bouton **Ma liste** dans le bloc
+  Techniciens de la fiche) : la liste des techniciens, chacun avec nom, fonction / spécialité,
+  **site de rattachement**, téléphone et e-mail.
+  - rangée **par site**, avec filtre par site (puces « Tous », « Blyes 2 »…) et recherche
+    (nom, fonction, site, téléphone, e-mail) ;
+  - **Destinataire** ou **+ Sur site** met le technicien dans la fiche en cours (fiche
+    complète, site compris) ;
+  - ajouter, modifier, retirer ; nom obligatoire, doublon refusé, un site écrit autrement
+    (« blyes ») reprend l'orthographe déjà utilisée ; les sites connus se choisissent d'un
+    toucher ;
+  - les techniciens du fichier clients (noms) peuvent être repris dans la liste en un geste ;
+  - dans la fiche, les propositions se font dès les premières lettres **du nom ou du site** ;
+    un technicien saisi à la main y entre à l'envoi de la fiche.
+- Le **site** de chaque technicien voyage dans la fiche (message : « Avec : Julie MARTIN
+  (Mécanicienne — Coulommiers — 06 …) »).
+- **N° d'intervention** (Client & machine → Intervention), facultatif et au format de
+  l'entreprise (ex. `INT-2026-0042`) :
+  - **« Proposer INT-2026-0043 »** : le numéro qui suit celui de la dernière fiche numérotée ;
+  - un numéro déjà donné à une autre fiche est signalé sous le champ ;
+  - affiché en tête de l'écran, dans « Fiches préparées », dans l'objet et le texte de
+    l'e-mail, et dans la fiche reçue par le technicien ;
+  - il **devient le numéro du rapport** du technicien (PDF, Word, e-mails) à la création de
+    l'intervention ; une seconde intervention créée depuis la même fiche prend `-2`.
+- Correction générale : un élément masqué (bouton, rangée) restait affiché quand son style
+  l'imposait (ex. « Préparer la langue sur ce téléphone »).
+- Données personnelles : nom réel retiré des tests et de la notice (nom fictif).
+
 # Balayage complet (bugs et ergonomie) — 29/10/2026
 
 Revue de toute l'application, dans les deux rôles, à 320, 390 et 1280 px de large.

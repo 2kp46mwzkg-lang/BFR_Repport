@@ -429,6 +429,9 @@ input:focus, select:focus, textarea:focus {
    Poppins 600, radius 8px, cyan pour les actions primaires, bleu nuit pour
    les actions corporate, outline net pour les secondaires
    ========================================================================= */
+/* Un élément marqué « hidden » reste caché, même si son style l'affiche (bouton, rangée…). */
+[hidden] { display: none !important; }
+
 .btn {
   min-height: var(--tap);
   padding: 10px 16px;
@@ -2768,3 +2771,36 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
 .piece-ref { font-family: ui-monospace, monospace; color: #475569; }
 .piece-actions { flex: 0 0 auto; display: flex; gap: 6px; }
 .piece-actions .btn { min-height: 34px; min-width: 38px; padding: 4px 8px; }
+
+/* =========================================================================
+   RESPONSABLE SAV : « Mes techniciens » (liste rangée par site)
+   ========================================================================= */
+.tech-sites { margin: 0 0 10px; }
+.tech-sites .fm-puce small { opacity: .7; font-weight: 600; margin-left: 2px; }
+.tech-groupe { margin-bottom: 12px; }
+.tech-groupe-titre {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-display, inherit); font-weight: 700; font-size: 13px;
+  text-transform: uppercase; letter-spacing: .04em; color: var(--bfr-secondary);
+  margin: 4px 2px 6px;
+}
+.tech-groupe-titre span {
+  font-size: 11px; font-weight: 700; color: #475569; background: #e2e8f0;
+  border-radius: 999px; padding: 1px 8px; letter-spacing: 0;
+}
+.tech-carte {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; margin-bottom: 6px;
+  border: 1px solid var(--bfr-border); border-radius: var(--radius-sm); background: #fff;
+}
+.tech-carte.choisi { border-color: #fdba74; background: #fff7ed; }
+.tech-info { flex: 1 1 180px; min-width: 0; }
+.tech-nom { font-weight: 700; font-size: 14.5px; }
+.tech-detail { margin-top: 2px; font-size: 12.5px; color: var(--bfr-text-muted); overflow-wrap: anywhere; }
+.tech-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.tech-actions .btn { min-height: 34px; padding: 4px 10px; }
+.tech-actions .tech-etat { background: #ffedd5; color: #9a3412; }
+.tech-site-pill {
+  display: inline-block; font-size: 11px; font-weight: 600; line-height: 1.5;
+  color: #0369a1; background: #e0f2fe; border-radius: 999px; padding: 0 7px; margin-left: 4px; vertical-align: 1px;
+}

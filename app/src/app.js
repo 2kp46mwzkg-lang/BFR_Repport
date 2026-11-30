@@ -736,7 +736,7 @@
 
   /* ===================== Intervention ================================= */
   /* Code du technicien dans le n° de rapport : celui saisi dans « Mes informations »,
-     sinon ses initiales (Romuald TEST -> RT). Deux techniciens ne produisent ainsi
+     sinon ses initiales (René TEST -> RT). Deux techniciens ne produisent ainsi
      jamais le même numéro le même jour. */
   function codeTechnicien() {
     const t = (S && S.technicien) || {};
@@ -898,7 +898,8 @@
     return !!r && !(r.evenements || []).length && !(r.photosLibres || []).length && !(r.pieces || []).length
       && !(r.client && r.client.nom) && !(r.chrono && r.chrono.debut) && !(r.jours || []).length && !r.objet && !r.actions && !r.aPrevoir
       && !(r.signatureClient && r.signatureClient.dataUrl)
-      && !(r.envoi && (r.envoi.nom || r.envoi.email || r.envoi.consignes || (r.envoi.equipe || []).length));
+      && !(r.envoi && (r.envoi.nom || r.envoi.email || r.envoi.consignes || (r.envoi.equipe || []).length))
+      && !String(r.numeroIntervention || '').trim();
   }
 
   /* Stockage permanent : sans cette demande, Android peut effacer les données de
@@ -1283,8 +1284,9 @@
     const e = Report.etat(R, S);
     const hn = $('#hdrNum');
     if (hn) {
-      hn.textContent = (R.signatureClient.dataUrl ? '✔ Signé • ' : '') + 'N° ' + (R.numero || '—') +
-        (R.client.nom ? ' • ' + R.client.nom : '');
+      // responsable SAV : son N° d'intervention (le numéro automatique du rapport ne le concerne pas)
+      hn.textContent = RSAV ? (R.numeroIntervention ? 'N° ' + R.numeroIntervention : 'Fiche') + (R.client.nom ? ' • ' + R.client.nom : '')
+        : (R.signatureClient.dataUrl ? '✔ Signé • ' : '') + 'N° ' + (R.numero || '—') + (R.client.nom ? ' • ' + R.client.nom : '');
     }
     if (RSAV) {
       rendreEntete();
@@ -1304,7 +1306,7 @@
     synchroniserEntites();
     const c = R.client, m = R.machine;
     const machinesValides = (R.machines || []).filter(x => x && (x.designation || x.modele || x.serie));
-    const renseigne = c.nom || m.designation || machinesValides.length > 0;
+    const renseigne = c.nom || m.designation || machinesValides.length > 0 || (RSAV && R.numeroIntervention);
     const recapMachines = machinesValides.length > 1
       ? `<div><span>Machines</span><strong>${machinesValides.length} machines (${esc(machinesValides.map(x => x.designation || 'Machine').join(', '))})</strong></div>`
       : `<div><span>Machine</span><strong>${esc([m.designation, m.modele].filter(Boolean).join(' — ') || '—')}</strong></div>
@@ -1322,7 +1324,8 @@
         ${!RSAV && fiche ? `<p class="small fiche-origine">${(ICO.mail && ICO.mail(13)) || ''} Préparée par ${esc((fiche.par && fiche.par.nom) || 'le SAV')}${fiche.datePrevue ? ' — prévue le ' + esc(Report.frDate(fiche.datePrevue)) : ''}</p>` : ''}
         ${renseigne
           ? `<div class="recap">
-              ${RSAV ? `<div><span>Date prévue</span><strong>${esc(Report.frDate(R.date) || '—')}</strong></div>` : ''}
+              ${RSAV ? `<div><span>N° d'intervention</span><strong>${esc(R.numeroIntervention || '—')}</strong></div>
+                <div><span>Date prévue</span><strong>${esc(Report.frDate(R.date) || '—')}</strong></div>` : ''}
               <div><span>Client</span><strong>${esc(c.nom || '—')}</strong></div>
               <div><span>Lieu</span><strong>${esc(c.lieu || c.adresse || '—')}</strong></div>
               ${recapMachines}
@@ -2178,6 +2181,8 @@
     };
     const histo = Store.get(K.rapports, []);
     const nbClients = Clients.liste().length;
+    const numSuivant = RSAV ? numeroInterventionSuivant() : '';
+    const numPris = RSAV ? alerteNumeroIntervention(R.numeroIntervention) : '';
     const techsBFR = (Clients.listeTechniciens ? Clients.listeTechniciens() : (window.TECHNICIENS_BFR || [])).map(t => t.nom);
     /* Propositions des champs Lieu, Machine et Collègue. Elles remplacent les listes
        <datalist> du navigateur : leur menu natif s'affichait en noir (mode sombre du
@@ -2263,8 +2268,16 @@
         ${RSAV ? '' : `<p class="small" id="langEtat">${texteEtatTraduction()}</p>`}
       </div>
       <div class="card"><h2>Intervention</h2>
-        ${RSAV ? `<div class="field"><label>Date prévue</label><input type="date" data-fk="date" value="${esc(R.date)}"></div>`
-          : `<div class="grid2">${f('numero', 'N° de rapport')}<div class="field"><label>Date</label><input type="date" data-fk="date" value="${esc(R.date)}"></div></div>`}
+        ${RSAV ? `<div class="grid2">
+            <div class="field"><label>N° d'intervention</label>
+              <input type="text" data-fk="numeroIntervention" value="${esc(R.numeroIntervention || '')}" placeholder="Ex. INT-2026-0042" autocomplete="off">
+              ${numSuivant ? `<button type="button" class="btn sm ghost num-suivant" data-a="num-suivant" data-num="${esc(numSuivant)}"${R.numeroIntervention ? ' hidden' : ''}>Proposer ${esc(numSuivant)}</button>` : ''}
+              <p class="small num-alerte" id="numInterAlerte"${numPris ? '' : ' hidden'}>${numPris}</p></div>
+            <div class="field"><label>Date prévue</label><input type="date" data-fk="date" value="${esc(R.date)}"></div></div>
+            <p class="small" style="margin-top:-4px">Facultatif. Le N° d'intervention devient le numéro du rapport du technicien
+              (sinon son application le numérote elle-même).</p>`
+          : `<div class="grid2">${f('numero', 'N° de rapport')}<div class="field"><label>Date</label><input type="date" data-fk="date" value="${esc(R.date)}"></div></div>
+            ${R.fiche && R.fiche.numero && R.numero === R.fiche.numero ? `<p class="small" style="margin-top:-4px">N° d'intervention donné par ${esc((R.fiche.par && R.fiche.par.nom) || 'le responsable SAV')}.</p>` : ''}`}
         ${RSAV ? '' : `${f('technicien', 'Technicien principal (signataire)', { ph: Report.nomComplet(S.technicien) })}
         ${Report.contactTech(S.technicien) ? '<p class="small">Vos coordonnées (' + esc(Report.contactTech(S.technicien)) + ') apparaissent dans les blocs de signature — modifiables dans Menu → Mes informations.</p>' : ''}
         <div id="listeColleguesForm" style="margin-top:12px">
@@ -2342,8 +2355,22 @@
         el.addEventListener('input', () => {
           setPath(R, el.dataset.fk, el.value);
           if (el.dataset.fk === 'numero') R.numeroAuto = false;   // numéro choisi à la main : on n'y touche plus
+          if (el.dataset.fk === 'numeroIntervention') {
+            // numéro déjà donné à une autre fiche : signalé sous le champ
+            const al = $('#numInterAlerte', panneau), txt = alerteNumeroIntervention(el.value);
+            if (al) { al.textContent = txt; al.hidden = !txt; }
+            const prop = $('[data-a="num-suivant"]', panneau);
+            if (prop) prop.hidden = !!el.value.trim();
+          }
           planifier(); rendreEntete(); rendreTout();
         });
+      });
+      // « Proposer INT-2026-0043 » : numéro suivant celui de la dernière fiche numérotée
+      const bSuivant = $('[data-a="num-suivant"]', panneau);
+      if (bSuivant) bSuivant.addEventListener('click', () => {
+        const champ = $('[data-fk="numeroIntervention"]', panneau);
+        champ.value = bSuivant.dataset.num;
+        champ.dispatchEvent(new Event('input', { bubbles: true }));
       });
 
       function rafraichirMachinesSub() {
@@ -3587,7 +3614,7 @@
       <div class="card"><h2>Comment me joindre ?</h2>
         <p class="hint">Le client et le responsable SAV retrouvent ces coordonnées en bas du rapport.</p>
         ${champ('technicien.tel', 'Téléphone', 'tel', 'Ex. 06 12 34 56 78')}
-        ${champ('technicien.email', 'E-mail', 'email', 'Ex. julien.durand@bfr-systems.fr')}
+        ${champ('technicien.email', 'E-mail', 'email', 'Ex. prenom.nom@societe.fr')}
       </div>
 
       <div class="card"><h2>Ma signature</h2>
@@ -4763,10 +4790,11 @@
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
       const liste = (v) => (Array.isArray(v) ? v : []);
       const champs = (o, cles) => { const r = {}; cles.forEach(k => { r[k] = txt(obj(o)[k]); }); return r; };
-      const TECH = ['nom', 'fonction', 'tel', 'email'];
+      const TECH = ['nom', 'fonction', 'tel', 'email', 'site'];
       const langue = txt(f.langue);
       return {
         t: 'fiche-bfr', v: f.v, id: txt(f.id), cree: txt(f.cree), _code: txt(f._code),
+        numero: txt(f.numero).trim().slice(0, 40),
         par: champs(f.par, TECH), pour: champs(f.pour, TECH),
         techniciens: liste(f.techniciens).map(t => (typeof t === 'string' ? { nom: t } : t))
           .map(t => champs(t, TECH)).filter(t => t.nom.trim()),
@@ -4794,11 +4822,11 @@
     function depuis(r) {
       const c = r.client || {}, e = r.envoi || {};
       return {
-        t: 'fiche-bfr', v: 1, id: r.id, cree: new Date().toISOString(),
+        t: 'fiche-bfr', v: 1, id: r.id, cree: new Date().toISOString(), numero: r.numeroIntervention,
         par: { nom: Report.nomComplet(S.technicien), fonction: S.technicien.fonction, tel: S.technicien.tel, email: S.technicien.email },
-        pour: { nom: e.nom, fonction: e.fonction, tel: e.tel, email: e.email },
+        pour: { nom: e.nom, fonction: e.fonction, tel: e.tel, email: e.email, site: e.site },
         techniciens: equipeFiche(r).filter(t => t && String(t.nom || '').trim())
-          .map(t => ({ nom: t.nom, fonction: t.fonction, tel: t.tel, email: t.email })),
+          .map(t => ({ nom: t.nom, fonction: t.fonction, tel: t.tel, email: t.email, site: t.site })),
         date: r.date, type: r.typeIntervention, objet: r.objet, consignes: e.consignes,
         client: { nom: c.nom, reference: c.reference, numeroClient: c.numeroClient, contact: c.contact, fonction: c.fonction,
           tel: c.tel, email: c.email, adresse: c.adresse, lieu: c.lieu },
@@ -4836,6 +4864,29 @@
       recues: recues, garder: garder, oublier: oublier, dejaCreee: dejaCreee };
   })();
 
+  /* ---------- Responsable SAV : numéro d'intervention ----------
+     Saisi librement (format de l'entreprise, ex. INT-2026-0042). Proposition : le
+     numéro qui suit celui de la dernière fiche numérotée (même forme, dernier nombre + 1,
+     zéros de tête gardés). */
+  const FORME_NUMERO = /^(.*?)(\d+)(\D*)$/;
+  function numeroInterventionSuivant() {
+    const nums = Store.get(K.rapports, []).filter(r => r && r.id !== R.id)
+      .map(r => String(r.numeroIntervention || '').trim()).filter(Boolean);
+    const m = nums.length ? FORME_NUMERO.exec(nums[0]) : null;    // la plus récente d'abord
+    if (!m) return '';
+    const memes = nums.map(n => FORME_NUMERO.exec(n)).filter(x => x && x[1] === m[1] && x[3] === m[3]);
+    const max = Math.max.apply(null, memes.map(x => parseInt(x[2], 10)));
+    return m[1] + String(max + 1).padStart(m[2].length, '0') + m[3];
+  }
+  function alerteNumeroIntervention(num) {
+    const n = String(num || '').trim().toLowerCase();
+    if (!n) return '';
+    const autre = Store.get(K.rapports, []).find(r => r && r.id !== R.id && String(r.numeroIntervention || '').trim().toLowerCase() === n);
+    if (!autre) return '';
+    return 'Déjà donné à la fiche ' + ((autre.client && autre.client.nom) || 'sans client') +
+      (autre.date ? ' du ' + Report.frDate(autre.date) : '') + '.';
+  }
+
   /* ---------- Responsable SAV : écran de préparation ---------- */
   function manquesFiche() {
     const m = [];
@@ -4869,7 +4920,7 @@
     const c = f.client || {};
     const prenom = String((f.pour && f.pour.nom) || '').trim().split(/\s+/)[0];
     const l = ['Bonjour' + (prenom ? ' ' + prenom : '') + ',', '',
-      'Voici la fiche de l\'intervention' + (f.date ? ' prévue le ' + Report.frDate(f.date) : '') + (c.nom ? ' chez ' + c.nom : '') + '.',
+      'Voici la fiche de l\'intervention' + (f.numero ? ' N° ' + f.numero : '') + (f.date ? ' prévue le ' + Report.frDate(f.date) : '') + (c.nom ? ' chez ' + c.nom : '') + '.',
       'Touchez ce lien : l\'application crée l\'intervention avec toutes ces informations.', lien, ''];
     if (court) {
       l.push('Le détail (machine, pièces à emporter, consignes) est dans la fiche.');
@@ -4927,7 +4978,7 @@
     retenirTechnicien(R.envoi);
     equipeFiche().forEach(retenirTechnicien);
     const f = Fiche.depuis(R);
-    const objet = 'Fiche d\'intervention — ' + (f.client.nom || '') + (f.date ? ' — ' + Report.frDate(f.date) : '');
+    const objet = 'Fiche d\'intervention' + (f.numero ? ' N° ' + f.numero : '') + ' — ' + (f.client.nom || '') + (f.date ? ' — ' + Report.frDate(f.date) : '');
     const message = messageFiche(f, lien);
     const champ = $('#ficheLien');
     if (champ) { champ.value = lien; champ.closest('.fiche-lien').hidden = false; }
@@ -4980,45 +5031,257 @@
     return e.equipe;
   }
   function texteTechnicien(t) {
-    const details = [t.fonction, t.tel].filter(x => x && String(x).trim()).join(' — ');
+    const details = [t.fonction, t.site, t.tel].filter(x => x && String(x).trim()).join(' — ');
     return t.nom + (details ? ' (' + details + ')' : '');
   }
-  /* Techniciens connus : ceux déjà saisis dans une fiche (avec fonction, téléphone et
-     e-mail), puis la liste des techniciens BFR de l'import clients (noms). */
+
+  /* ---------- Liste des techniciens du responsable SAV ----------
+     « Mes techniciens » : fiche complète de chacun (nom, fonction, site de rattachement,
+     téléphone, e-mail), rangée sur cet appareil. Un technicien saisi à la main dans une
+     fiche envoyée y entre aussi. Les sites servent à regrouper et filtrer la liste. */
+  const CLE_TECHS = 'sav3.techniciensFiches';
+  const CHAMPS_TECH = ['fonction', 'site', 'tel', 'email'];
+  const cleNom = (n) => String(n || '').trim().toLowerCase();
+  function listeTechniciens() {
+    const vus = new Set();
+    return Store.get(CLE_TECHS, []).filter(x => x && String(x.nom || '').trim()).filter(x => {
+      const k = cleNom(x.nom);
+      if (vus.has(k)) return false;
+      vus.add(k);
+      return true;
+    }).map(x => ({ nom: String(x.nom).trim(), fonction: x.fonction || '', site: x.site || '', tel: x.tel || '', email: x.email || '' }));
+  }
+  /* Sites connus (orthographe de la première saisie ; « blyes » et « Blyes » vont ensemble). */
+  function sitesTechniciens(liste) {
+    const sites = new Map();
+    (liste || listeTechniciens()).forEach(t => {
+      const s = String(t.site || '').trim();
+      if (s && !sites.has(s.toLowerCase())) sites.set(s.toLowerCase(), s);
+    });
+    return [...sites.values()].sort((a, b) => a.localeCompare(b, 'fr'));
+  }
+  /* Techniciens connus : la liste, l'ancienne liste de destinataires (nom + e-mail),
+     puis les techniciens BFR de l'import clients (noms seuls). */
   function techniciensConnus() {
     const vus = new Set(), out = [];
     const ajouter = (t) => {
-      const k = String((t && t.nom) || '').trim().toLowerCase();
+      const k = cleNom(t && t.nom);
       if (!k || vus.has(k)) return;
       vus.add(k);
-      out.push({ nom: String(t.nom).trim(), fonction: t.fonction || '', tel: t.tel || '', email: t.email || '' });
+      out.push({ nom: String(t.nom).trim(), fonction: t.fonction || '', site: t.site || '', tel: t.tel || '', email: t.email || '' });
     };
-    Store.get('sav3.techniciensFiches', []).forEach(ajouter);
+    listeTechniciens().forEach(ajouter);
     Store.get('sav3.destinatairesFiches', []).forEach(ajouter);     // version précédente : nom + e-mail
     ((Clients.listeTechniciens ? Clients.listeTechniciens() : window.TECHNICIENS_BFR) || []).forEach(ajouter);
     return out;
   }
+  /* Technicien d'une fiche envoyée : ajouté à la liste, ou sa fiche complétée (un champ
+     vide de la fiche n'efface pas ce que la liste connaît). Le plus récent passe devant. */
   function retenirTechnicien(t) {
     const nom = String((t && t.nom) || '').trim();
     if (!nom) return;
-    const l = Store.get('sav3.techniciensFiches', []).filter(x => x && x.nom);
-    const avant = l.find(x => x.nom.toLowerCase() === nom.toLowerCase()) || {};
+    const l = listeTechniciens();
+    const avant = l.find(x => cleNom(x.nom) === cleNom(nom)) || {};
     const fiche = { nom: nom };
-    ['fonction', 'tel', 'email'].forEach(k => { fiche[k] = String(t[k] || '').trim() || avant[k] || ''; });
-    Store.set('sav3.techniciensFiches', [fiche].concat(l.filter(x => x.nom.toLowerCase() !== nom.toLowerCase())).slice(0, 40));
+    CHAMPS_TECH.forEach(k => { fiche[k] = String(t[k] || '').trim() || avant[k] || ''; });
+    Store.set(CLE_TECHS, [fiche].concat(l.filter(x => cleNom(x.nom) !== cleNom(nom))).slice(0, 300));
+  }
+  /* Modification depuis « Mes techniciens » : la fiche remplace l'ancienne à sa place
+     (ancienNom vide : nouveau technicien, en tête). t null : suppression. */
+  function ecrireTechnicien(ancienNom, t) {
+    const l = listeTechniciens();
+    const i = ancienNom ? l.findIndex(x => cleNom(x.nom) === cleNom(ancienNom)) : -1;
+    if (!t) { if (i >= 0) l.splice(i, 1); }
+    else if (i >= 0) l[i] = t;
+    else l.unshift(t);
+    return Store.set(CLE_TECHS, l.slice(0, 300));
   }
   /* Choix d'un technicien connu : sa fiche complète remplit le destinataire ou une ligne d'équipe. */
   function remplirTechnicien(cible, t) {
     const dest = cible === 'dest' ? R.envoi : equipeFiche()[+cible];
     if (!dest || !t) return;
     dest.nom = t.nom;
-    ['fonction', 'tel', 'email'].forEach(k => { dest[k] = t[k] || ''; });
+    CHAMPS_TECH.forEach(k => { dest[k] = t[k] || ''; });
     /* Le champ en cours de saisie reçoit d'abord la nouvelle valeur : en redessinant
        l'écran, le navigateur lui envoie un « change » avec ce qu'il contenait. */
     const actif = document.activeElement;
     if (actif && actif.dataset && actif.dataset.k) { actif.value = getPath(R, actif.dataset.k) || ''; actif.blur(); }
     planifier(); rendreTout();
   }
+  /* « Mes techniciens » : la liste rangée par site, avec recherche et filtre par site.
+     Depuis chaque fiche : « Destinataire » (reçoit la fiche) ou « + Sur site »
+     (technicien qui l'accompagne). Le filtre choisi est gardé entre deux ouvertures. */
+  const FiltreTechs = { site: '', q: '' };
+  function feuilleTechniciens() {
+    const SANS = '\u0000sans';
+    const sansAccent = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const groupeDe = (t) => String(t.site || '').trim().toLowerCase() || SANS;
+    const dansFiche = () => {
+      const dest = cleNom(R.envoi && R.envoi.nom);
+      const eq = new Set(equipeFiche().map(t => cleNom(t.nom)).filter(Boolean));
+      return { dest: dest, eq: eq };
+    };
+    const aImporter = () => {
+      const l = new Set(listeTechniciens().map(t => cleNom(t.nom)));
+      return ((Clients.listeTechniciens ? Clients.listeTechniciens() : window.TECHNICIENS_BFR) || [])
+        .filter(t => t && String(t.nom || '').trim() && !l.has(cleNom(t.nom)));
+    };
+    const carte = (t, f) => {
+      const k = cleNom(t.nom);
+      const estDest = f.dest === k, estEq = f.eq.has(k);
+      const details = [t.fonction, t.tel, t.email].filter(Boolean).join(' · ');
+      return `<div class="tech-carte${estDest || estEq ? ' choisi' : ''}">
+        <div class="tech-info">
+          <div class="tech-nom">${esc(t.nom)}</div>
+          <div class="tech-detail">${esc(details) || '<em>fonction, téléphone et e-mail à compléter</em>'}</div>
+        </div>
+        <div class="tech-actions">
+          ${estDest ? '<span class="pill tech-etat">destinataire</span>'
+            : `<button type="button" class="btn sm or" data-a="tech-dest" data-nom="${esc(t.nom)}">Destinataire</button>`}
+          ${estEq ? '<span class="pill tech-etat">sur site</span>'
+            : estDest ? '' : `<button type="button" class="btn sm grey" data-a="tech-equipe" data-nom="${esc(t.nom)}">+ Sur site</button>`}
+          <button type="button" class="btn sm grey" data-a="tech-modifier" data-nom="${esc(t.nom)}" aria-label="Modifier ${esc(t.nom)}" title="Modifier">${(ICO.pen && ICO.pen(15)) || '✎'}</button>
+        </div></div>`;
+    };
+    const rendreListe = (panneau) => {
+      const tous = listeTechniciens();
+      const sites = sitesTechniciens(tous);
+      const sansSite = tous.filter(t => groupeDe(t) === SANS).length;
+      if (FiltreTechs.site && FiltreTechs.site !== SANS && !sites.some(s => s.toLowerCase() === FiltreTechs.site)) FiltreTechs.site = '';
+      if (FiltreTechs.site === SANS && !sansSite) FiltreTechs.site = '';
+      const q = sansAccent(FiltreTechs.q.trim());
+      const visibles = tous.filter(t => (!FiltreTechs.site || groupeDe(t) === FiltreTechs.site) &&
+        (!q || sansAccent([t.nom, t.fonction, t.site, t.tel, t.email].join(' ')).indexOf(q) >= 0));
+      const f = dansFiche();
+      const puce = (val, lib, n) => `<button type="button" class="fm-puce${FiltreTechs.site === val ? ' on' : ''}" data-a="tech-site" data-site="${esc(val)}">${esc(lib)} <small>${n}</small></button>`;
+      $('#techSites', panneau).innerHTML = (sites.length || sansSite) && tous.length ? puce('', 'Tous', tous.length) +
+        sites.map(s => puce(s.toLowerCase(), s, tous.filter(t => groupeDe(t) === s.toLowerCase()).length)).join('') +
+        (sansSite && sites.length ? puce(SANS, 'Sans site', sansSite) : '') : '';
+      const groupes = sites.map(s => ({ cle: s.toLowerCase(), titre: s })).concat([{ cle: SANS, titre: sites.length ? 'Sans site' : '' }]);
+      const html = groupes.map(g => {
+        const ts = visibles.filter(t => groupeDe(t) === g.cle).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+        if (!ts.length) return '';
+        return `<div class="tech-groupe">${g.titre ? `<div class="tech-groupe-titre">${esc(g.titre)} <span>${ts.length}</span></div>` : ''}
+          ${ts.map(t => carte(t, f)).join('')}</div>`;
+      }).join('');
+      $('#techListe', panneau).innerHTML = html || (tous.length
+        ? '<p class="small">Aucun technicien ne correspond à cette recherche.</p>'
+        : `<div class="sticky-note">Votre liste est vide. Ajoutez vos techniciens (nom, fonction, site, téléphone, e-mail) :
+            ils vous seront proposés à chaque fiche. Ceux à qui vous envoyez une fiche y entrent aussi.</div>`);
+      $('#techCompte', panneau).textContent = tous.length
+        ? tous.length + ' technicien' + (tous.length > 1 ? 's' : '') + (sites.length ? ' — ' + sites.length + ' site' + (sites.length > 1 ? 's' : '') : '')
+        : 'Aucun technicien pour l\'instant';
+      const imp = aImporter();
+      const bImp = $('[data-a="tech-importer"]', panneau);
+      bImp.hidden = !imp.length;
+      bImp.textContent = 'Reprendre les ' + imp.length + ' technicien' + (imp.length > 1 ? 's' : '') + ' du fichier clients';
+    };
+    Ouvrir.ouvrir(null, `<div class="panel">
+      <div class="grab"></div><h3>Mes techniciens</h3>
+      <p class="sub"><span id="techCompte"></span>. Touchez « Destinataire » ou « + Sur site » pour les mettre dans la fiche en cours.</p>
+      <div class="field" style="margin-bottom:8px"><input type="search" id="techRech" value="${esc(FiltreTechs.q)}" placeholder="Rechercher un nom, une fonction, un site…" autocomplete="off"></div>
+      <div class="fm-puces petites tech-sites" id="techSites"></div>
+      <div id="techListe"></div>
+      <button type="button" class="btn or wide" style="margin-top:12px" data-a="tech-ajouter">${(ICO.plus && ICO.plus(16)) || '+'} Ajouter un technicien</button>
+      <button type="button" class="btn ghost wide" style="margin-top:8px" data-a="tech-importer" hidden></button>
+      <button type="button" class="btn grey wide" style="margin-top:8px" data-a="fermer">Fermer</button></div>`, (panneau) => {
+      rendreListe(panneau);
+      $('#techRech', panneau).addEventListener('input', (e) => { FiltreTechs.q = e.target.value; rendreListe(panneau); });
+      panneau.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-a]');
+        if (!b) return;
+        const a = b.dataset.a;
+        const t = b.dataset.nom ? listeTechniciens().find(x => x.nom === b.dataset.nom) : null;
+        if (a === 'tech-site') { FiltreTechs.site = b.dataset.site; rendreListe(panneau); }
+        else if (a === 'tech-ajouter') feuilleTechnicien(null);
+        else if (a === 'tech-modifier' && t) feuilleTechnicien(t);
+        else if (a === 'tech-dest' && t) {
+          // déjà sur site : il devient le destinataire (et quitte la liste des accompagnants)
+          const eq = equipeFiche(), i = eq.findIndex(x => cleNom(x.nom) === cleNom(t.nom));
+          if (i >= 0) eq.splice(i, 1);
+          remplirTechnicien('dest', t);
+          toast(t.nom + ' : destinataire de la fiche');
+          rendreListe(panneau);
+        } else if (a === 'tech-equipe' && t) {
+          const eq = equipeFiche();
+          const vide = eq.findIndex(x => !String(x.nom || '').trim());
+          const ligne = { id: uid('t'), nom: t.nom, fonction: t.fonction, tel: t.tel, email: t.email, site: t.site };
+          if (vide >= 0) eq[vide] = Object.assign(eq[vide], ligne, { id: eq[vide].id || ligne.id }); else eq.push(ligne);
+          planifier(); rendreTout();
+          toast(t.nom + ' ajouté sur site');
+          rendreListe(panneau);
+        } else if (a === 'tech-importer') {
+          const imp = aImporter();
+          const l = listeTechniciens().concat(imp.map(x => ({ nom: String(x.nom).trim(), fonction: x.fonction || '', site: x.site || '', tel: x.tel || '', email: x.email || '' })));
+          Store.set(CLE_TECHS, l.slice(0, 300));
+          toast(imp.length + ' technicien(s) ajouté(s) : complétez leur fiche (site, téléphone, e-mail)', 4000);
+          rendreListe(panneau);
+        }
+      });
+    });
+  }
+
+  /* Fiche d'un technicien de la liste : création, modification, suppression. */
+  function feuilleTechnicien(t) {
+    const nouveau = !t;
+    t = t || { nom: '', fonction: '', site: FiltreTechs.site && FiltreTechs.site !== '\u0000sans'
+      ? (sitesTechniciens().find(s => s.toLowerCase() === FiltreTechs.site) || '') : '', tel: '', email: '' };
+    const sites = sitesTechniciens();
+    const champ = (id, label, val, type, ph) => `<div class="field"><label>${esc(label)}</label>
+      <input type="${type}" id="${id}" value="${esc(val || '')}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
+    Ouvrir.ouvrir(null, `<div class="panel">
+      <div class="grab"></div><h3>${nouveau ? 'Nouveau technicien' : 'Modifier le technicien'}</h3>
+      <p class="sub">Proposé dans chaque fiche ; le site sert à ranger et filtrer votre liste.</p>
+      <div class="grid2">${champ('techNom', 'Nom', t.nom, 'text', 'Ex. Thomas BERNARD')}${champ('techFonction', 'Fonction / spécialité', t.fonction, 'text', 'Ex. Automaticien, Mécanicien…')}</div>
+      ${champ('techSite', 'Site de rattachement', t.site, 'text', 'Ex. Siège, Site 2, Agence Sud…')}
+      ${sites.length ? `<div class="fm-puces petites" style="margin:-4px 0 12px">${sites.map(s =>
+        `<button type="button" class="fm-puce${cleNom(s) === cleNom(t.site) ? ' on' : ''}" data-a="tech-choisir-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
+      <div class="grid2">${champ('techTel', 'Téléphone', t.tel, 'tel', 'Ex. 06 12 34 56 78')}${champ('techEmail', 'E-mail', t.email, 'email', 'prenom.nom@…')}</div>
+      <div class="btnrow" style="margin-top:6px">
+        <button type="button" class="btn grey" data-a="tech-retour">Annuler</button>
+        <button type="button" class="btn or" data-a="tech-enregistrer">Enregistrer</button></div>
+      ${nouveau ? '' : `<button type="button" class="btn danger wide" style="margin-top:10px" data-a="tech-supprimer">${(ICO.trash && ICO.trash(14)) || ''} Retirer de ma liste</button>`}
+    </div>`, (panneau) => {
+      // focus tout de suite (un focus différé volerait la saisie d'un autre champ)
+      if (nouveau) { const n = $('#techNom', panneau); if (n) n.focus(); }
+      panneau.addEventListener('click', async (ev) => {
+        const b = ev.target.closest('[data-a]');
+        if (!b) return;
+        const a = b.dataset.a;
+        if (a === 'tech-choisir-site') {
+          $('#techSite', panneau).value = b.dataset.site;
+          $$('[data-a="tech-choisir-site"]', panneau).forEach(x => x.classList.toggle('on', x === b));
+        } else if (a === 'tech-retour') feuilleTechniciens();
+        else if (a === 'tech-enregistrer') {
+          const val = (id) => String($('#' + id, panneau).value || '').trim();
+          const fiche = { nom: val('techNom'), fonction: val('techFonction'), site: val('techSite'), tel: val('techTel'), email: val('techEmail') };
+          if (!fiche.nom) { toast('Indiquez le nom du technicien'); $('#techNom', panneau).focus(); return; }
+          if (fiche.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fiche.email)) { toast('Adresse e-mail incomplète'); $('#techEmail', panneau).focus(); return; }
+          // site écrit autrement (« blyes ») : l'orthographe déjà utilisée est reprise
+          const meme = sitesTechniciens().find(s => cleNom(s) === cleNom(fiche.site));
+          if (meme) fiche.site = meme;
+          const doublon = listeTechniciens().find(x => cleNom(x.nom) === cleNom(fiche.nom));
+          if (doublon && (nouveau || cleNom(doublon.nom) !== cleNom(t.nom))) { toast(fiche.nom + ' est déjà dans votre liste', 3000); return; }
+          if (!ecrireTechnicien(nouveau ? '' : t.nom, fiche)) { toast('Mémoire de l\'appareil pleine : technicien non enregistré', 4000); return; }
+          // le technicien est déjà dans la fiche en cours : sa fiche y est mise à jour
+          if (!nouveau) {
+            [R.envoi].concat(equipeFiche()).forEach(x => {
+              if (x && cleNom(x.nom) === cleNom(t.nom)) { x.nom = fiche.nom; CHAMPS_TECH.forEach(k => { x[k] = fiche[k]; }); }
+            });
+            planifier(); rendreTout();
+          }
+          toast(nouveau ? fiche.nom + ' ajouté à votre liste' : 'Fiche de ' + fiche.nom + ' enregistrée');
+          feuilleTechniciens();
+        } else if (a === 'tech-supprimer') {
+          if (!(await Dialogue.confirmer('Retirer ' + t.nom + ' de votre liste ? Les fiches déjà préparées ne changent pas.', { ok: 'Retirer', danger: true }))) return;
+          ecrireTechnicien(t.nom, null);
+          toast(t.nom + ' retiré de votre liste');
+          feuilleTechniciens();
+        }
+      });
+    });
+  }
+
   /* Propositions sous les champs « Nom » des techniciens (écran du responsable SAV). */
   function brancherSuggestionsTechniciens() {
     const sansAccent = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -5039,13 +5302,14 @@
       const cible = champ.dataset.techSugg;
       const pris = new Set([cible === 'dest' ? '' : String(R.envoi.nom || '')].concat(
         equipeFiche().filter((t, k) => String(k) !== cible).map(t => String(t.nom || ''))).map(n => n.trim().toLowerCase()).filter(Boolean));
+      // les premières lettres du nom, ou du site (« bly » : les techniciens de Blyes)
       const liste = techniciensConnus().filter(t => !pris.has(t.nom.toLowerCase()) &&
-        (!q || sansAccent(t.nom).indexOf(q) >= 0) && t.nom !== champ.value.trim()).slice(0, 8);
+        (!q || sansAccent(t.nom).indexOf(q) >= 0 || sansAccent(t.site).indexOf(q) === 0) && t.nom !== champ.value.trim()).slice(0, 8);
       const b = boite(champ);
       if (!liste.length) { fermer(champ); return; }
       b.hidden = false;
       b.innerHTML = liste.map(t => `<button type="button" class="suggestion" data-tech-nom="${esc(t.nom)}">
-        <span class="sug-nom">${esc(t.nom)}</span>
+        <span class="sug-nom">${esc(t.nom)}${t.site ? ` <span class="tech-site-pill">${esc(t.site)}</span>` : ''}</span>
         <span class="sug-detail">${esc([t.fonction, t.tel, t.email].filter(Boolean).join(' · ')) || 'Technicien BFR'}</span></button>`).join('');
     };
     const estChamp = (el) => !!(el && el.matches && el.matches('#zoneEvenements input[data-tech-sugg]'));
@@ -5085,6 +5349,8 @@
     const equipe = equipeFiche();
     const pcs = R.pieces || [];
     const connus = techniciensConnus().filter(t => t.email).slice(0, 8);
+    const nbListe = listeTechniciens().length;
+    const sites = sitesTechniciens();
     /* Fiche complète d'un technicien : nom (avec propositions), fonction, téléphone, e-mail. */
     const champsTech = (base, t, cible) => `
         <div class="grid2">
@@ -5098,6 +5364,10 @@
             <input type="tel" data-k="${base}.tel" value="${esc(t.tel || '')}" placeholder="Ex. 06 12 34 56 78" autocomplete="off"></div>
           <div class="field"><label>E-mail</label>
             <input type="email" data-k="${base}.email" value="${esc(t.email || '')}" placeholder="prenom.nom@…" autocomplete="off"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Site de rattachement</label>
+            <input type="text" data-k="${base}.site" value="${esc(t.site || '')}" placeholder="${esc(sites.length ? 'Ex. ' + sites.slice(0, 2).join(', ') : 'Ex. Siège, Site 2, Agence Sud…')}" autocomplete="off"></div>
         </div>`;
     const manque = manquesFiche();
     const adresse = Fiche.adresseApp();
@@ -5111,7 +5381,7 @@
       </div>
 
       <div class="card">
-        <h2>Techniciens</h2>
+        <h2>Techniciens <button type="button" class="btn sm grey" data-a="fiche-liste-tech">${(ICO.users && ICO.users(14)) || ''} Ma liste${nbListe ? ' (' + nbListe + ')' : ''}</button></h2>
         <div class="fiche-tech principal">
           <div class="fiche-tech-titre">Technicien destinataire <small>reçoit la fiche par e-mail</small></div>
           ${connus.length ? `<div class="fm-puces petites" style="margin-bottom:10px">${connus.map(d =>
@@ -5125,7 +5395,8 @@
         </div>`).join('')}
         <button type="button" class="btn sm grey" data-a="fiche-ajouter-tech">${(ICO.plus && ICO.plus(14)) || '+'} Ajouter un technicien sur site</button>
         <p class="small" style="margin-top:6px">Les techniciens qui ont un e-mail reçoivent la fiche en copie : chacun peut l'ouvrir dans son application.
-          Les fiches saisies sont proposées dès les premières lettres du nom.</p>
+          Votre liste (<strong>Ma liste</strong>, rangée par site) est proposée dès les premières lettres du nom ou du site ;
+          un technicien saisi ici y entre à l'envoi de la fiche.</p>
         <div class="field" style="margin-top:12px"><label>Consignes pour le technicien</label>
           <textarea data-k="envoi.consignes" rows="4" placeholder="Ex. Accès par le quai 3, badge à l'accueil. EPI : chaussures de sécurité, charlotte. Appeler M. Rivière en arrivant.">${esc(e.consignes)}</textarea></div>
       </div>
@@ -5174,7 +5445,7 @@
       const env = r.envoi || {};
       return `<div class="menu-item" style="flex-direction:column;align-items:stretch;gap:6px">
         <div style="display:flex;justify-content:space-between;gap:8px">
-          <strong>${esc((r.client && r.client.nom) || 'client ?')}</strong>
+          <strong>${r.numeroIntervention ? 'N° ' + esc(r.numeroIntervention) + ' — ' : ''}${esc((r.client && r.client.nom) || 'client ?')}</strong>
           <span class="pill">${env.envoyeeLe ? 'envoyée' : 'brouillon'}</span></div>
         <div class="small">${r.date ? 'Prévue le ' + esc(Report.frDate(r.date)) : 'Date non fixée'}${ms.length ? ' • ' + esc(ms.map(m => m.designation || m.serie).join(', ')) : ''}
           ${env.nom ? ' • pour ' + esc(env.nom) : ''}${(r.pieces || []).length ? ' • ' + r.pieces.length + ' pièce(s)' : ''}${r.id === R.id ? ' • <strong>en cours</strong>' : ''}</div>
@@ -5252,7 +5523,7 @@
       const f = x.fiche, ms = (f.machines || []).map(m => m.designation || m.serie).filter(Boolean);
       return `<div class="card fiche-recue-carte">
         <div class="fiche-recue-tete">${(ICO.mail && ICO.mail(18)) || '📨'} <strong>Fiche d'intervention reçue</strong></div>
-        <p class="small" style="margin:4px 0 8px">${esc(f.client.nom || 'Client')}${ms.length ? ' — ' + esc(ms.join(', ')) : ''}${f.date ? ' — prévue le ' + esc(Report.frDate(f.date)) : ''}
+        <p class="small" style="margin:4px 0 8px">${f.numero ? 'N° ' + esc(f.numero) + ' — ' : ''}${esc(f.client.nom || 'Client')}${ms.length ? ' — ' + esc(ms.join(', ')) : ''}${f.date ? ' — prévue le ' + esc(Report.frDate(f.date)) : ''}
           ${f.par && f.par.nom ? '<br>Préparée par ' + esc(f.par.nom) : ''}</p>
         <div class="btnrow"><button class="btn sm or" data-a="fiche-voir" data-id="${esc(f.id)}">Voir et créer l'intervention</button>
           <button class="btn sm grey" data-a="fiche-ignorer" data-id="${esc(f.id)}">Ignorer</button></div>
@@ -5271,7 +5542,7 @@
       ${deja ? `<div class="sticky-note" style="margin-bottom:10px;border-color:#f59e0b;background:#fffbeb">Cette fiche a déjà servi à créer
         l'intervention <strong>N° ${esc(deja.numero || '—')}</strong>${deja.id === R.id ? ' (celle en cours)' : ' (Menu → Rapports enregistrés)'}.</div>` : ''}
       <div class="card"><div class="recap">
-        ${ligne('Client', c.nom)}${ligne('Lieu', c.lieu)}${ligne('Adresse', c.adresse)}
+        ${ligne('N° d\'intervention', f.numero)}${ligne('Client', c.nom)}${ligne('Lieu', c.lieu)}${ligne('Adresse', c.adresse)}
         ${ligne('Contact', [c.contact, c.fonction ? '(' + c.fonction + ')' : '', c.tel].filter(Boolean).join(' '))}
         ${(f.machines || []).map(m => ligne('Machine', [m.designation, m.modele].filter(Boolean).join(' ') + (m.serie ? ' — N° ' + m.serie : ''))).join('')}
         ${ligne('Date prévue', f.date ? Report.frDate(f.date) : '')}${ligne('Type', type ? type.libelle : '')}${ligne('Objet', f.objet)}
@@ -5319,6 +5590,15 @@
     const c = f.client || {};
     const r = nouvelleIntervention();
     r.numeroAuto = true;
+    /* N° d'intervention donné par le responsable SAV : c'est le numéro du rapport.
+       Une seconde intervention créée depuis la même fiche prend « -2 », « -3 »… */
+    if (f.numero) {
+      const pris = new Set(Store.get(K.rapports, []).concat([R]).filter(x => x && x.numero).map(x => String(x.numero).toLowerCase()));
+      let n = f.numero, k = 1;
+      while (pris.has(n.toLowerCase())) n = f.numero + '-' + (++k);
+      r.numero = n;
+      r.numeroAuto = false;
+    }
     r.typeIntervention = Report.TYPES_INTERVENTION[f.type] ? f.type : 'sav';
     r.date = (f.date && f.date >= todayISO()) ? f.date : todayISO();
     r.objet = f.objet || '';
@@ -5350,7 +5630,7 @@
         photo: null, machineId: m ? m.id : '', machineSerie: p.machineSerie || '', machineNom: p.machineNom || '',
         prevue: true, statut: '' };
     });
-    r.fiche = { id: f.id, par: f.par || {}, cree: f.cree || '', consignes: f.consignes || '', datePrevue: f.date || '',
+    r.fiche = { id: f.id, numero: f.numero || '', par: f.par || {}, cree: f.cree || '', consignes: f.consignes || '', datePrevue: f.date || '',
       recueLe: new Date().toISOString() };
     R = r;
     Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
@@ -5400,6 +5680,7 @@
       ${RSAV ? `
       <button class="menu-item" data-a="nouveau"><span class="ico">${(ICO.plus && ICO.plus(18)) || ''}</span><span>Nouvelle fiche d'intervention<small>La fiche en cours reste dans les fiches préparées</small></span></button>
       <button class="menu-item" data-a="historique"><span class="ico">${(ICO.folder && ICO.folder(18)) || ''}</span><span>Fiches préparées (${liste.length})<small>Rouvrir, modifier, renvoyer</small></span></button>
+      <button class="menu-item" data-a="techniciens"><span class="ico">${(ICO.users && ICO.users(18)) || ''}</span><span>Mes techniciens (${listeTechniciens().length})<small>Votre liste, rangée par site : ajouter, modifier, retirer</small></span></button>
       <button class="menu-item" data-a="identite"><span class="ico">${(ICO.user && ICO.user(18)) || ''}</span><span>Mes informations<small>${esc(Report.nomComplet(S.technicien) || 'nom, téléphone, e-mail à renseigner')}</small></span></button>
       <button class="menu-item" data-a="annuaire"><span class="ico">${(ICO.users && ICO.users(18)) || ''}</span><span>Annuaire clients<small>Consulter, modifier ou ajouter un client</small></span></button>
       <button class="menu-item" data-a="reglages"><span class="ico">${(ICO.gear && ICO.gear(18)) || ''}</span><span>Réglages<small>Rôle, adresse de l'application, société</small></span></button>
@@ -5434,6 +5715,7 @@
         else if (a === 'soumettre') soumettre();
         else if (a === 'identite') feuilleIdentite();
         else if (a === 'annuaire') feuilleAnnuaireClients();
+        else if (a === 'techniciens') feuilleTechniciens();
         else if (a === 'sms-arrivee') feuilleSMSArrivee();
         else if (a === 'icones') feuilleIcones();
         else if (a === 'reglages') feuilleReglages();
@@ -5689,12 +5971,13 @@
       <div class="grab"></div><h3>Mode d'emploi</h3>
       ${RSAV ? `<p class="sub">Appareil en mode <strong>Responsable SAV</strong> : vous préparez les fiches d'intervention et les envoyez aux techniciens.</p>
       <ol class="liste" style="font-size:14px">
-        <li><strong>Client &amp; machine</strong> — client (annuaire), contact, lieu, machine, <em>date prévue</em>, type et objet de l'intervention.</li>
+        <li><strong>Client &amp; machine</strong> — client (annuaire), contact, lieu, machine, <em>N° d'intervention</em> (facultatif : il devient le numéro du rapport du technicien ; « Proposer » donne le suivant), <em>date prévue</em>, type et objet.</li>
         <li><strong>Pièces à emporter</strong> — le technicien indiquera sur place celles qui restent chez le client.</li>
-        <li><strong>Techniciens</strong> — le destinataire et les autres techniciens sur site (fiches complètes, proposées dès les premières lettres du nom), puis les <em>consignes</em> (accès, EPI, contact à l'arrivée).</li>
+        <li><strong>Techniciens</strong> — le destinataire et les autres techniciens sur site, choisis dans <em>Ma liste</em> (rangée par site) ou proposés dès les premières lettres du nom ou du site ; puis les <em>consignes</em> (accès, EPI, contact à l'arrivée).</li>
         <li><strong>Envoyer par e-mail</strong> — la messagerie s'ouvre avec le message et le lien ; les autres techniciens sont en copie. En touchant le lien, le technicien obtient l'intervention toute prête.</li>
       </ol>
-      <p class="small">La fiche voyage dans le lien lui-même (après « # ») : elle n'est déposée sur aucun serveur. Menu → <strong>Fiches préparées</strong> pour rouvrir, modifier et renvoyer une fiche.
+      <p class="small">La fiche voyage dans le lien lui-même (après « # ») : elle n'est déposée sur aucun serveur. Menu → <strong>Fiches préparées</strong> pour rouvrir, modifier et renvoyer une fiche ;
+        Menu → <strong>Mes techniciens</strong> pour tenir votre liste (nom, fonction, site, téléphone, e-mail).
         Dans un aperçu, indiquez l'adresse de l'application dans Réglages → Rôle.</p>`
       : `<p class="sub">Une fois pour toutes : Menu → <strong>Mes informations</strong> (nom, téléphone, e-mail) — ces coordonnées restent dans le téléphone et partent dans tous vos rapports.</p>
       <p class="sub">Puis quatre gestes, dans l'ordre de l'intervention.</p>
@@ -5792,6 +6075,7 @@
       else if (a === 'fiche-partager') envoyerFiche('partager');
       else if (a === 'fiche-nouvelle') nouvelleFiche();
       else if (a === 'fiche-destinataire') remplirTechnicien('dest', techniciensConnus().find(x => x.nom === b.dataset.nom));
+      else if (a === 'fiche-liste-tech') feuilleTechniciens();
       else if (a === 'fiche-ajouter-tech') {
         equipeFiche().push({ id: uid('t'), nom: '', fonction: '', tel: '', email: '' });
         planifier(); rendreTout();

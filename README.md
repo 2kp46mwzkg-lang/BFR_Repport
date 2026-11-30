@@ -159,9 +159,9 @@ JSON (à faire régulièrement) et adapter les réglages.
 ### Fiches préparées par le responsable SAV
 
 Dans **Réglages → Rôle sur cet appareil**, choisir *Responsable SAV* : l'écran devient
-« Fiche d'intervention à préparer » (client, machine, date prévue, type, objet, **pièces à
-emporter**, **fiches techniciens** — destinataire et techniciens sur site avec fonction,
-téléphone, e-mail, proposées dès les premières lettres —, **consignes**). **Envoyer par e-mail** ouvre la
+« Fiche d'intervention à préparer » (client, machine, **N° d'intervention**, date prévue, type,
+objet, **pièces à emporter**, **fiches techniciens** — destinataire et techniciens sur site avec
+fonction, site, téléphone, e-mail —, **consignes**). **Envoyer par e-mail** ouvre la
 messagerie avec un message tout prêt et un lien. Le technicien touche le lien : son
 application crée l'intervention pré-remplie. Il indique ensuite pour chaque pièce préparée
 **Laissée sur site** ou **Rapportée** ; seules les pièces laissées sont dans le rapport.
@@ -172,6 +172,15 @@ application crée l'intervention pré-remplie. Il indique ensuite pour chaque pi
   dans *Réglages → Rôle* (ou par le fichier « réglages d'équipe », clé `lienApp`).
 - iPhone avec l'application sur l'écran d'accueil : le lien s'ouvre dans Safari ; *Copier la
   fiche*, puis dans l'application *Menu → Recevoir une fiche*.
+- **Mes techniciens** (Menu, ou *Ma liste* sur la fiche) : la liste du responsable SAV,
+  rangée et filtrée par **site** (chaque technicien a son site de rattachement), avec
+  recherche ; *Destinataire* ou *+ Sur site* met le technicien dans la fiche. Les techniciens
+  sont aussi proposés dès les premières lettres du nom ou du site. Un technicien saisi à la
+  main dans une fiche envoyée entre dans la liste (`sav3.techniciensFiches`).
+- **N° d'intervention** (facultatif, format libre, ex. `INT-2026-0042`) : « Proposer » donne le
+  numéro qui suit celui de la dernière fiche numérotée ; un numéro déjà donné est signalé. Il
+  part dans le lien et **devient le numéro du rapport** du technicien (PDF, Word, e-mails) ;
+  une seconde intervention créée depuis la même fiche prend `-2`, `-3`…
 - Les fiches du responsable SAV (`sav3.fiche`, `sav3.fiches`) sont rangées à part des
   rapports du technicien : on peut changer de rôle sans rien perdre.
 
@@ -231,13 +240,15 @@ rapports de l'historique, rapport PDF et Word (numérotation, mise en page selon
 images du Word), recherche et ménage de l'historique, réglages d'équipe, SAV et audit,
 dictée, import et annuaire des clients, chrono sur plusieurs jours, formation des opérateurs
 (émargement, PDF, Word, version anglaise), fiche préparée par le responsable SAV et ouverte
-par le technicien (deux téléphones, pièces laissées ou rapportées).
+par le technicien (deux téléphones, pièces laissées ou rapportées), liste des techniciens du
+responsable SAV rangée par site et N° d'intervention repris dans le rapport, cas limites des
+liens de fiche et écrans de 320 px.
 
 ```bash
 pip install playwright pypdf
 python -m playwright install --with-deps chromium
 python build.py --sans-liste
-python tests/test_appli.py      # « 12 test(s), 0 échec(s) » attendu
+python tests/test_appli.py      # « 14 test(s), 0 échec(s) » attendu
 ```
 
 La GitHub Action (`.github/workflows/pages.yml`) lance ces tests à chaque envoi sur `main`

@@ -24,7 +24,7 @@ Elles sont mémorisées dans le téléphone et reprises automatiquement sur chaq
 
 L'application ne démarre pas d'intervention tant que le nom n'est pas renseigné.
 
-**Code dans le n° de rapport** : par défaut, vos initiales (Romuald TEST → `RT-261007-01`).
+**Code dans le n° de rapport** : par défaut, vos initiales (René TEST → `RT-261007-01`).
 Deux techniciens n'ont ainsi jamais le même numéro le même jour. Si un collègue a les mêmes
 initiales que vous, choisissez un autre code (2 à 4 lettres ou chiffres) dans le même écran.
 
@@ -110,6 +110,8 @@ pièces à emporter, consignes) et vous l'envoyer par e-mail.
 
 - **Touchez le lien de l'e-mail** : l'application affiche la fiche reçue → **« Créer
   l'intervention »**. Tout est déjà rempli ; les consignes sont rappelées en tête.
+- **N° d'intervention** : si le responsable SAV en a donné un, c'est le numéro de votre
+  rapport (il remplace la numérotation automatique pour cette intervention).
 - **Pièces à emporter** : sur place, touchez pour chacune **« Laissée sur site »** ou
   **« Rapportée »** (modifiez la quantité si vous n'en laissez qu'une partie). Seules les
   pièces laissées sur site sont dans le rapport du client.
