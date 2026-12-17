@@ -53,7 +53,26 @@
     si la messagerie affiche un lien inerte ;
   - côté technicien, *Menu → Recevoir une fiche* recolle un lien coupé en beaucoup de
     morceaux (jusqu'à 80 lignes, avant 6) ; le message le rappelle en fin de texte.
-- 4 nouveaux tests (18 en tout).
+- **Destinataires en copie seulement** :
+  - fiche du responsable SAV : « Autres destinataires en copie » (ex. commercial) : ils
+    reçoivent l'e-mail de la fiche sans être techniciens sur site ni figurer dans le compte
+    rendu ; case « Les mettre aussi en copie du rapport du technicien » ;
+  - rapport : « Copie du rapport à » (Client & machine → Intervention) pour cette
+    intervention : en Cc de l'e-mail du rapport, jamais imprimé dans le rapport.
+- **Correcteur d'orthographe** : bouton **Corriger** sous le texte des évènements (travaux,
+  constats, demandes, formations), du compte rendu et des consignes du SAV.
+  - fautes surlignées dans le texte, chacune avec sa correction à accepter ou à ignorer,
+    et « Tout corriger » ;
+  - de base, le correcteur de l'application (dans le téléphone, hors connexion) : accents des
+    termes techniques, pluriels, participes, apostrophes, majuscules ;
+  - à activer (Réglages → Correcteur, ou depuis la fenêtre) : **LanguageTool** pour les
+    accords et toute l'orthographe ; le texte n'est envoyé qu'en touchant « Corriger » ;
+  - jamais signalés : noms du client, des contacts, des machines et des techniciens,
+    références et codes ; vérification du navigateur activée en français dans les textes.
+- **Synchro sur téléphone : « Accès refusé »** corrigé : sur téléphone, l'application passe
+  toujours par « Ouvrir » puis « Enregistrer » (l'accès direct au fichier est réservé au PC) ;
+  si un navigateur refuse l'accès direct, elle bascule seule sur ce parcours.
+- 5 nouveaux tests (19 en tout).
 
 # Responsable SAV : liste de techniciens par site, N° d'intervention — 29/10/2026
 

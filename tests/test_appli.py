@@ -1840,17 +1840,137 @@ async def test_synchro_pc_telephone(nav, adresse):
     cree = json.loads(open(await (await dl.value).path(), encoding='utf-8').read())
     verifier(cree['type'] == 'synchro-bfr' and [r['client']['nom'] for r in cree['rapports']] == ['EPSILON'], 'fichier créé depuis le téléphone')
     await neuf.fermer()
+    # téléphone dont le navigateur propose l'accès direct : on ne s'en sert pas (« accès refusé » sur téléphone)
+    ctx = await nav.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='fr-FR',
+                                user_agent='Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36')
+    await ctx.add_init_script(AUTO_CONFIRMATION)
+    m = await ctx.new_page()
+    await m.goto(adresse, wait_until='networkidle')
+    await m.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
+    await m.evaluate('() => { document.querySelectorAll(".sheet").forEach(s => s.remove()); window.showOpenFilePicker = async () => { throw new Error("ne doit pas servir"); }; }')
+    await m.click('#btnMenu'); await m.wait_for_timeout(300)
+    await m.click('.sheet.open [data-a="synchro"]'); await m.wait_for_timeout(400)
+    verifier(await m.query_selector('.sheet.open [data-sync="ouvrir"]') and not await m.query_selector('.sheet.open [data-sync="choisir"]'),
+             'sur téléphone, la synchro doit passer par « Ouvrir / Enregistrer »')
+    await ctx.close()
+    # PC dont le navigateur refuse l'accès au fichier : bascule sur « Ouvrir / Enregistrer »
+    refus = await Telephone(nav, adresse).ouvrir()
+    r = refus.pg
+    await r.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
+    await refus.fermer_feuilles()
+    await r.evaluate('''() => { const h = { name: 'synchro-bfr.json', queryPermission: async () => 'prompt', requestPermission: async () => 'denied',
+      getFile: async () => new File([''], 'synchro-bfr.json'), createWritable: async () => { throw new Error('non'); } };
+      window.showOpenFilePicker = async () => [h]; window.showSaveFilePicker = async () => h; }''')
+    await refus.menu('synchro')
+    await r.click('.sheet.open [data-sync="choisir"]')
+    await r.wait_for_selector('#syncResultat:not([hidden])', timeout=10000)
+    verifier("refuse l'accès direct" in await r.inner_text('#syncResultat') and await r.query_selector('.sheet.open [data-sync="ouvrir"]'),
+             'accès refusé : bascule attendue vers « Ouvrir / Enregistrer »')
+    await refus.fermer()
     await pc.fermer()
     await tel.fermer()
     pc.erreurs += tel.erreurs
     return pc
 
 
+async def test_copies_et_correcteur(nav, adresse):
+    """Destinataires en copie seulement (ni technicien sur site, ni dans le rapport) ; correcteur."""
+    t = await Telephone(nav, adresse).ouvrir()
+    pg = t.pg
+    await t.identite('René', 'TISSOT')
+    await t.client('ACME')
+    # --- rapport : copie propre à l'intervention ---
+    await pg.click('[data-a="editer-client"] >> nth=0')
+    await pg.wait_for_timeout(300)
+    await pg.fill('.sheet.open [data-fk="copies"]', 'commercial@societe.fr, pas-une-adresse ; atelier@client.fr')
+    await pg.click('.sheet.open [data-a="ok"]')
+    await pg.wait_for_timeout(400)
+    d = await pg.evaluate('APP.destinatairesMail()')
+    verifier('commercial@societe.fr' in d['cc'] and 'atelier@client.fr' in d['cc'] and not any('pas-une' in x for x in d['cc']),
+             'copies du rapport : %s' % d['cc'])
+    verifier(await pg.evaluate('APP.rapport.techniciens.length') == 1, 'une copie ne doit pas devenir un technicien')
+    pdf = await texte_genere(pg)
+    verifier('commercial@societe.fr' not in pdf and 'atelier@client.fr' not in pdf, 'les copies ne doivent pas figurer dans le rapport')
+    # --- correcteur de l'application (dans le téléphone) ---
+    await pg.click('#btnAjouter')
+    await pg.wait_for_timeout(300)
+    await pg.click('[data-nature="constat"]')
+    await pg.click('[data-domaine] >> nth=0')
+    await pg.wait_for_timeout(200)
+    await pg.fill('#evTexte', 'les verin sont deteriore, controle de l etancheite a faire')
+    await pg.click('.assistant [data-a="corriger"]')
+    await pg.wait_for_selector('.sheet.open .cor-item', timeout=5000)
+    verifier(len(await pg.query_selector_all('.sheet.open #corTexte mark')) >= 3, 'fautes non surlignées')
+    verifier('Vérification de base' in await pg.inner_text('#corEtat'), 'correcteur de base attendu (en ligne non activé)')
+    await pg.click('.sheet.open [data-cor="tout"]')
+    await pg.wait_for_timeout(300)
+    await pg.click('.sheet.open [data-a="fermer"]')
+    await pg.wait_for_timeout(300)
+    texte = await pg.input_value('#evTexte')
+    verifier("vérins" in texte and "l'étanchéité" in texte and texte.startswith('Les'), 'texte non corrigé : %s' % texte)
+    verifier("vérins" in await pg.evaluate('APP.rapport.evenements[APP.rapport.evenements.length - 1].texte'), 'correction non enregistrée')
+    await pg.click('.assistant-bar [data-a="enregistrer"]')
+    await pg.wait_for_timeout(400)
+    # --- LanguageTool (simulé ici) : accords ; noms et références jamais signalés ---
+    requetes = []
+    async def lt(route):
+        requetes.append(route.request.post_data or '')
+        phrase = 'Le capteur ACME sont encrassé.'
+        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'matches': [
+            {'message': 'Accord sujet-verbe', 'offset': phrase.index('sont'), 'length': 4, 'replacements': [{'value': 'est'}], 'rule': {'issueType': 'grammar'}},
+            {'message': 'Faute de frappe ?', 'offset': phrase.index('ACME'), 'length': 4, 'replacements': [{'value': 'ACNE'}], 'rule': {'issueType': 'misspelling'}}]}))
+    await pg.route('https://api.languagetool.org/**', lt)
+    await t.menu('reglages')
+    await pg.check('#chkCorrecteur')
+    await pg.wait_for_timeout(200)
+    await t.fermer_feuilles()
+    verifier(await pg.evaluate('APP.reglages.correcteur.enLigne') is True, 'réglage du correcteur non enregistré')
+    await pg.fill('[data-k="resumeTechnicien"]', 'Le capteur ACME sont encrassé.')
+    await pg.click('[data-a="corriger-champ"][data-cible="resumeTechnicien"]')
+    await pg.wait_for_selector('.sheet.open .cor-item', timeout=5000)
+    verifier(requetes and 'language=fr' in requetes[0], 'requête LanguageTool : %s' % requetes)
+    marques = await pg.eval_on_selector_all('.sheet.open #corTexte mark.lt', 'els => els.map(e => e.textContent)')
+    verifier(marques == ['sont'], 'fautes en ligne surlignées : %s' % marques)
+    verifier('LanguageTool' in await pg.inner_text('#corEtat'), 'source LanguageTool non indiquée')
+    await pg.click('.sheet.open [data-cor="appliquer"][data-k="0"]')
+    await pg.wait_for_timeout(200)
+    await pg.click('.sheet.open [data-a="fermer"]')
+    await pg.wait_for_timeout(300)
+    resume = await pg.evaluate('APP.rapport.resumeTechnicien')
+    verifier(resume == 'Le capteur ACME est encrassé.', 'correction en ligne non appliquée : %s' % resume)
+    # --- fiche du SAV : copie de l'e-mail, et du rapport si demandé ---
+    await pg.evaluate("() => { const s = JSON.parse(localStorage['sav3.settings']); s.role = 'rsav'; localStorage['sav3.settings'] = JSON.stringify(s); }")
+    await pg.reload(wait_until='networkidle')
+    await pg.wait_for_timeout(1200)
+    await t.fermer_feuilles()
+    await t.client('BETA')
+    await pg.fill('[data-k="envoi.nom"]', 'Thomas BERNARD')
+    await pg.fill('[data-k="envoi.email"]', 'thomas@exemple.fr')
+    await pg.fill('[data-k="envoi.copies"]', 'direction@societe.fr')
+    await pg.check('[data-kb="envoi.copiesRapport"]')
+    await pg.wait_for_timeout(900)
+    mail = await pg.evaluate('APP.mailFiche()')
+    verifier('direction%40societe.fr' in mail['url'], "copie absente de l'e-mail de la fiche")
+    lien = await pg.evaluate('APP.lienFiche()')
+    f = await pg.evaluate('(l) => APP.Fiche.decoder(l)', lien)
+    verifier(f['copiesRapport'] == ['direction@societe.fr'] and [x['nom'] for x in f['techniciens']] == [], 'fiche : %s / %s' % (f['copiesRapport'], f['techniciens']))
+    await t.fermer()
+    b = await Telephone(nav, lien).ouvrir()
+    await b.pg.wait_for_selector('.sheet.open [data-a="fiche-creer"]', timeout=8000)
+    verifier('direction@societe.fr' in await b.pg.inner_text('.sheet.open'), 'copie absente de la fiche reçue')
+    await b.pg.click('.sheet.open [data-a="fiche-creer"]')
+    await b.pg.wait_for_timeout(800)
+    r = await b.pg.evaluate('({ copies: APP.rapport.copies, techs: APP.rapport.techniciens.filter(x => !x.principal).map(x => x.nom) })')
+    verifier(r == {'copies': 'direction@societe.fr', 'techs': []}, 'rapport créé depuis la fiche : %s' % r)
+    await b.fermer()
+    return t
+
+
 TESTS = [test_identite_et_numeros, test_photos_conservees, test_rapport_pdf_et_word,
          test_historique_et_menage, test_reglages, test_sav_et_audit, test_dictee, test_import_clients,
          test_annuaire, test_chrono_plusieurs_jours, test_formation, test_fiche_responsable_sav,
          test_balayage_formation_fiches, test_techniciens_et_numero, test_pause_journee, test_demande_client,
-         test_collegue_soi_meme, test_synchro_pc_telephone]
+         test_collegue_soi_meme, test_synchro_pc_telephone, test_copies_et_correcteur]
 # BFR_TEST=nom_du_test : ne lancer qu'un seul test (ex. BFR_TEST=test_rapport_pdf_et_word)
 if os.environ.get('BFR_TEST'):
     TESTS = [f for f in TESTS if f.__name__ == os.environ['BFR_TEST']]

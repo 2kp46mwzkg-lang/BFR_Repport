@@ -216,6 +216,24 @@ dossier que les deux appareils voient (OneDrive, iCloud Drive, Google Drive…) 
   un dossier de confiance (OneDrive professionnel).
 - Pas de Bluetooth : une application web n'y a pas accès sur iPhone, et Windows n'envoie pas
   de fichier à un iPhone par Bluetooth ; le dossier partagé fait le même travail, sans e-mail.
+- Sur téléphone, toujours *Ouvrir* puis *Enregistrer* (l'accès direct au fichier, réservé au
+  PC, est souvent refusé sur téléphone) ; un accès refusé bascule sur ce parcours.
+
+### Correcteur d'orthographe
+
+Bouton **Corriger** sous les textes (évènements, compte rendu, consignes du SAV) : fautes
+surlignées, correction à accepter ou ignorer, « Tout corriger ». De base, le correcteur de
+l'application (hors connexion : accents des termes techniques, pluriels, participes,
+apostrophes, majuscules). Réglages → *Correcteur* : **LanguageTool** en plus (accords,
+orthographe complète, conjugaison) ; le texte ne lui est envoyé qu'en touchant « Corriger ».
+Noms (client, contacts, machines, techniciens), références et codes ne sont jamais signalés.
+
+### Destinataires en copie seulement
+
+- Fiche du responsable SAV : *Autres destinataires en copie* (et, si coché, en copie du
+  rapport du technicien) ; ni techniciens sur site, ni dans le compte rendu.
+- Rapport : *Copie du rapport à* (Client & machine) pour une intervention : Cc de l'e-mail,
+  jamais imprimé.
 
 ## 3. Code source et mises à jour
 
@@ -277,13 +295,14 @@ par le technicien (deux téléphones, pièces laissées ou rapportées), liste d
 responsable SAV rangée par site et N° d'intervention repris dans le rapport, cas limites des
 liens de fiche et écrans de 320 px, pause d'une journée unique, demandes du client (PDF, Word,
 version anglaise), technicien jamais collègue de lui-même, synchronisation PC ⇄ téléphone
-(deux appareils, suppressions, photos, synchro répétée sans effet).
+(deux appareils, suppressions, photos, synchro répétée sans effet, accès refusé), destinataires
+en copie seulement et correcteur d'orthographe.
 
 ```bash
 pip install playwright pypdf
 python -m playwright install --with-deps chromium
 python build.py --sans-liste
-python tests/test_appli.py      # « 18 test(s), 0 échec(s) » attendu
+python tests/test_appli.py      # « 19 test(s), 0 échec(s) » attendu
 ```
 
 La GitHub Action (`.github/workflows/pages.yml`) lance ces tests à chaque envoi sur `main`

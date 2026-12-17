@@ -2919,6 +2919,31 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   border: 1px solid #86efac; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-size: 13.5px;
 }
 .sync-pret svg { flex: 0 0 auto; margin-top: 1px; }
+
+/* =========================================================================
+   CORRECTEUR D'ORTHOGRAPHE
+   ========================================================================= */
+.btn-corriger {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 4px 10px; min-height: 32px;
+  border: 1px solid var(--bfr-primary-border, #9be3fb); border-radius: 999px; background: var(--bfr-primary-light, #e6f8fe);
+  color: var(--bfr-secondary); font: 600 12.5px var(--font-body, inherit); cursor: pointer;
+}
+.cor-texte {
+  padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--bfr-border); border-radius: var(--radius-sm);
+  background: #fff; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; max-height: 38vh; overflow-y: auto;
+}
+.cor-texte mark { background: #fef3c7; border-bottom: 2px solid #f59e0b; border-radius: 3px; padding: 0 1px; cursor: pointer; color: inherit; }
+.cor-texte mark.lt { background: #fee2e2; border-bottom-color: #ef4444; }
+.cor-item { padding: 10px 0; border-bottom: 1px solid var(--bfr-border); }
+.cor-item:last-child { border-bottom: 0; }
+.cor-mot { font-size: 14.5px; overflow-wrap: anywhere; }
+.cor-mot s { color: #b91c1c; }
+.cor-mot strong { color: #15803d; }
+.cor-choix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cor-choix .btn { min-height: 34px; padding: 4px 10px; }
+.cor-ok { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-weight: 600; }
+.cor-etat { margin-top: 10px; font-size: 12.5px; color: var(--bfr-text-muted); }
+.btnrow-texte .btn { flex: 1 1 30%; min-width: 0; }
 </style>
 </head>
 <body>
@@ -10312,6 +10337,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
           else if (a === 'photo-lib') this.photoBibliotheque();
           else if (a === 'dictee') this.basculerDictee();
           else if (a === 'relire') this.relire();
+          else if (a === 'corriger') this.corriger();
           else if (a === 'fm-ajouter-point') this.ajouterPoint();
           else if (a === 'fm-retirer-point') { this.fm().points.splice(+b.dataset.k, 1); this.maj(); this.rendre(true); }
           else if (a === 'fm-maintenant') this.heureMaintenant(b.dataset.champ);
@@ -10674,10 +10700,12 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       const ev = this.ev;
       const icoMic = (window.ICO && (this.ecoute ? window.ICO.stop(16) : window.ICO.mic(18))) || '';
       const icoRelire = (window.ICO && window.ICO.speaker(18)) || '';
-      return `<textarea id="evTexte" class="ev-texte" rows="${lignes || 7}" placeholder="${esc(exemple)}">${esc(ev.texte || '')}</textarea>
-        <div class="btnrow" style="margin-top:10px">
+      const icoCorr = (window.ICO && window.ICO.check(18)) || '✓';
+      return `<textarea id="evTexte" class="ev-texte" rows="${lignes || 7}" spellcheck="true" lang="fr" placeholder="${esc(exemple)}">${esc(ev.texte || '')}</textarea>
+        <div class="btnrow btnrow-texte" style="margin-top:10px">
           <button class="btn ${this.ecoute ? 'or' : 'ghost'}" data-a="dictee">${icoMic} ${this.ecoute ? 'Arrêter la dictée' : 'Dicter'}</button>
           <button class="btn ghost" data-a="relire" ${ev.texte ? '' : 'disabled'}>${icoRelire} Relire</button>
+          ${this.ctx.corriger ? `<button class="btn ghost" data-a="corriger">${icoCorr} Corriger</button>` : ''}
         </div>
         ${this.ecoute ? `<p class="dictee-active"><span class="dictee-point"></span>À l'écoute — prenez votre temps, les pauses n'arrêtent pas la dictée.
           Vous pouvez aussi corriger le texte à la main pendant ce temps.</p>` : ''}
@@ -10705,6 +10733,21 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
             }).join('')}
           </select>
         </div>` : '';
+    }
+
+    /* Correcteur d'orthographe : le texte de l'évènement, surligné avec ses fautes. */
+    corriger() {
+      if (!this.ctx.corriger) return;
+      if (this.ecoute) this.arreterDictee();
+      const champ = this.overlay.querySelector('#evTexte');
+      if (champ) this.ev.texte = champ.value;
+      if (!valeur(this.ev.texte)) { this.toast('Écrivez ou dictez d\'abord le texte'); return; }
+      this.ctx.corriger(this.ev.texte, (t) => {
+        this.ev.texte = t;
+        const c = this.overlay.querySelector('#evTexte');
+        if (c) c.value = t;
+        this.maj();
+      });
     }
 
     /* ---------- demande du client ---------- */
@@ -13025,6 +13068,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     numeroPrefixe: '',
     iconeApp: 'opt1',
     role: 'technicien',            // 'technicien' ou 'rsav' (responsable SAV)
+    correcteur: { enLigne: false },  // correcteur complet LanguageTool (texte envoyé en ligne) : à activer
     lienApp: ''                    // adresse de l'application pour les liens des fiches (vide = celle-ci)
   };
 
@@ -13305,7 +13349,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     return !!r && !(r.evenements || []).length && !(r.photosLibres || []).length && !(r.pieces || []).length
       && !(r.client && r.client.nom) && !(r.chrono && r.chrono.debut) && !(r.jours || []).length && !r.objet && !r.actions && !r.aPrevoir
       && !(r.signatureClient && r.signatureClient.dataUrl)
-      && !(r.envoi && (r.envoi.nom || r.envoi.email || r.envoi.consignes || (r.envoi.equipe || []).length))
+      && !(r.envoi && (r.envoi.nom || r.envoi.email || r.envoi.consignes || r.envoi.copies || (r.envoi.equipe || []).length))
       && !String(r.numeroIntervention || '').trim();
   }
 
@@ -13969,12 +14013,15 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <div class="card">
         <h2>Compte rendu</h2>
         <div class="field"><label>Résumé / synthèse de l\'intervention</label>
-          <textarea data-k="resumeTechnicien" rows="4" placeholder="Ex. Audit complet du groupe hydraulique : courroie détendue, roulement d'arbre principal en fin de vie. Remplacement de la courroie, graissage, essai en charge concluant.">${esc(R.resumeTechnicien)}</textarea></div>
+          <textarea data-k="resumeTechnicien" rows="4" spellcheck="true" lang="fr" placeholder="Ex. Audit complet du groupe hydraulique : courroie détendue, roulement d'arbre principal en fin de vie. Remplacement de la courroie, graissage, essai en charge concluant.">${esc(R.resumeTechnicien)}</textarea>
+          <button type="button" class="btn-corriger" data-a="corriger-champ" data-cible="resumeTechnicien">${(ICO.check && ICO.check(13)) || '✓'} Corriger</button></div>
         <div class="field"><label>Travaux réalisés — résumé</label>
-          <textarea data-k="actions" rows="3" placeholder="Ex. Remplacement courroie XPB 2360, réglage tension, graissage des paliers…">${esc(R.actions)}</textarea>
+          <textarea data-k="actions" rows="3" spellcheck="true" lang="fr" placeholder="Ex. Remplacement courroie XPB 2360, réglage tension, graissage des paliers…">${esc(R.actions)}</textarea>
+          <button type="button" class="btn-corriger" data-a="corriger-champ" data-cible="actions">${(ICO.check && ICO.check(13)) || '✓'} Corriger</button>
           <p class="small" style="margin-top:4px">Imprimé en tête de la partie « Travaux réalisés », avant le détail des travaux saisis en évènements.</p></div>
         <div class="field"><label>Travaux à prévoir (base du devis)</label>
-          <textarea data-k="aPrevoir" rows="3" placeholder="Ex. Remplacer le roulement principal sous 48 h, 4 silentblocs…">${esc(R.aPrevoir)}</textarea></div>
+          <textarea data-k="aPrevoir" rows="3" spellcheck="true" lang="fr" placeholder="Ex. Remplacer le roulement principal sous 48 h, 4 silentblocs…">${esc(R.aPrevoir)}</textarea>
+          <button type="button" class="btn-corriger" data-a="corriger-champ" data-cible="aPrevoir">${(ICO.check && ICO.check(13)) || '✓'} Corriger</button></div>
         <div class="grid2">
           ${champSelect('travauxTermines', 'Travaux terminés', ['', 'Oui', 'Non', 'Partiellement'])}
           <div class="field"><label>Fait le</label><input type="date" data-k="faitLe" value="${esc(R.faitLe || todayISO())}"></div>
@@ -14364,6 +14411,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       machines: machinesValides,
       client: R.client || {},
       toast: toast,
+      corriger: (texte, appliquer) => feuilleCorrection(texte, appliquer),
       formateur: Report.nomTechnicien(R, S),
       autresFormations: (courant) => (R.evenements || [])
         .filter(x => Report.estFormation(x) && x.id !== (courant && courant.id))
@@ -14750,6 +14798,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
             <p class="small" style="margin-top:-4px">Facultatif. Le N° d'intervention devient le numéro du rapport du technicien
               (sinon son application le numérote elle-même).</p>`
           : `<div class="grid2">${f('numero', 'N° de rapport')}<div class="field"><label>Date</label><input type="date" data-fk="date" value="${esc(R.date)}"></div></div>
+            ${f('copies', 'Copie du rapport à (facultatif)', { type: 'text', ph: 'Ex. commercial@societe.fr, atelier@client.fr' })}
+            <p class="small" style="margin-top:-4px">En copie de l'e-mail du rapport pour cette intervention, sans figurer dans le compte rendu.</p>
             ${R.fiche && R.fiche.numero && R.numero === R.fiche.numero ? `<p class="small" style="margin-top:-4px">N° d'intervention donné par ${esc((R.fiche.par && R.fiche.par.nom) || 'le responsable SAV')}.</p>` : ''}`}
         ${RSAV ? '' : `${f('technicien', 'Technicien principal (signataire)', { ph: Report.nomComplet(S.technicien) })}
         ${Report.contactTech(S.technicien) ? '<p class="small">Vos coordonnées (' + esc(Report.contactTech(S.technicien)) + ') apparaissent dans les blocs de signature — modifiables dans Menu → Mes informations.</p>' : ''}
@@ -15697,6 +15747,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         if (adr && cc.indexOf(adr) === -1 && to.indexOf(adr) === -1) cc.push(adr);
       });
     }
+    ajouterCopiesIntervention(to, cc);
 
     return {
       to: to,
@@ -15740,12 +15791,22 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         if (adr && cc.indexOf(adr) === -1 && to.indexOf(adr) === -1) cc.push(adr);
       });
     }
+    ajouterCopiesIntervention(to, cc);
     return {
       to: to,
       cc: cc,
       toStr: to.join(', '),
       ccStr: cc.join(', ')
     };
+  }
+
+  /* Adresses e-mail d'une saisie libre (« a@x.fr, b@y.fr ; c@z.fr ») : les adresses complètes seulement. */
+  function emailsDe(txt) {
+    return String(txt || '').split(/[\s;,]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  }
+  /* Copies propres à cette intervention (« Copie du rapport à ») : en Cc, jamais dans le rapport. */
+  function ajouterCopiesIntervention(to, cc) {
+    emailsDe(R.copies).forEach(adr => { if (cc.indexOf(adr) === -1 && to.indexOf(adr) === -1) cc.push(adr); });
   }
 
   function urlMailto(dests, objet, corps) {
@@ -16595,7 +16656,13 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
      Le fichier choisi une fois est retrouvé aux synchros suivantes. */
   const FichierSynchro = {
     memoire: null,
-    direct: function () { return typeof window.showOpenFilePicker === 'function' && !dansUnCadre(); },
+    /* Accès direct au fichier : seulement sur ordinateur (Chrome, Edge). Sur téléphone, le
+       navigateur peut proposer l'accès puis le refuser (fichier dans OneDrive, Drive…) :
+       on y passe toujours par « Ouvrir » puis « Enregistrer », qui marche partout. */
+    direct: function () {
+      const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+      return typeof window.showOpenFilePicker === 'function' && !dansUnCadre() && !mobile;
+    },
     base: function () {
       return new Promise(res => {
         try {
@@ -16656,7 +16723,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   }
   function feuilleSynchro() {
     const info = Store.get(CLE_SYNCHRO, null);
-    const direct = FichierSynchro.direct();
+    let direct = FichierSynchro.direct();
     const avecListe = Clients.utiliseListeImportee();
     Ouvrir.ouvrir(null, `<div class="panel">
       <div class="grab"></div><h3>Synchroniser PC ⇄ téléphone</h3>
@@ -16735,16 +16802,42 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         }
       };
       await rendreActions();
+      /* Accès direct refusé (droits du navigateur, fichier dans un dossier en ligne…) :
+         on passe à « Ouvrir » puis « Enregistrer », qui ne demande aucun droit. */
+      const passerEnManuel = async (lignes) => {
+        direct = false;
+        await FichierSynchro.oublier();
+        await rendreActions();
+        afficher(lignes);
+      };
       const synchroDirecte = async (h, nouveau) => {
+        let refus = '';
         const fait = await occupe('Synchronisation…', async () => {
-          if (!(await FichierSynchro.autoriser(h))) throw new Error('Accès au fichier refusé.');
-          const texte = nouveau ? '' : await (await h.getFile()).text();
+          let permis = false;
+          try { permis = await FichierSynchro.autoriser(h); } catch (e) { permis = false; }
+          if (!permis) { refus = 'acces'; return null; }
+          let texte = '';
+          if (!nouveau) {
+            try { texte = await (await h.getFile()).text(); } catch (e) { refus = 'lecture'; return null; }
+          }
           const r = await synchroniserAvec(texte, opts());
-          const w = await h.createWritable();
-          await w.write(r.blob); await w.close();
+          try {
+            const w = await h.createWritable();
+            await w.write(r.blob); await w.close();
+          } catch (e) {
+            // fusion faite sur cet appareil ; seul l'enregistrement du fichier reste à faire
+            fichierPret = r.blob; refus = 'ecriture';
+            return r;
+          }
           return r;
         });
-        if (fait) { afficher(fait.resume.concat(['Fichier commun à jour.'])); toast('Synchronisation terminée', 3000); }
+        if (refus === 'acces' || refus === 'lecture') {
+          await passerEnManuel(['Ce navigateur refuse l\'accès direct au fichier commun. Utilisez « Ouvrir le fichier commun » : ' +
+            'le résultat s\'enregistre ensuite avec « Enregistrer le fichier commun ».']);
+        } else if (refus === 'ecriture' && fait) {
+          await passerEnManuel(fait.resume.concat(['Cet appareil est à jour, mais le navigateur n\'a pas pu réécrire le fichier : ' +
+            'touchez « Enregistrer le fichier commun » et remplacez l\'ancien.']));
+        } else if (fait) { afficher(fait.resume.concat(['Fichier commun à jour.'])); toast('Synchronisation terminée', 3000); }
       };
       panneau.addEventListener('change', async (ev) => {
         if (ev.target.id !== 'syncFichier' || !ev.target.files[0]) return;
@@ -16856,6 +16949,14 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         </div>
         <button class="btn wide" data-a="identite">${(ICO.pen && ICO.pen(16)) || ''} Mes informations</button>
         <p class="small">Ces coordonnées restent dans le téléphone et servent à chaque intervention.</p>
+      </div>
+
+      <div class="card" id="cardCorrecteur"><h2>Correcteur d'orthographe</h2>
+        <p class="small">Bouton <strong>Corriger</strong> sous les textes : les fautes sont surlignées, chacune avec sa correction à accepter.
+          De base, le correcteur de l'application (accents, pluriels, participes, majuscules) travaille dans le téléphone.</p>
+        <label class="agreement"><input type="checkbox" id="chkCorrecteur" ${S.correcteur && S.correcteur.enLigne ? 'checked' : ''}>
+          <span><strong>Vérifier aussi les accords et toute l'orthographe</strong> (LanguageTool, en ligne)<br>
+          <small>Le texte vérifié est envoyé au correcteur LanguageTool (Allemagne), seulement quand vous touchez « Corriger » ; il n'est pas conservé.</small></span></label>
       </div>
 
       <div class="card"><h2>Icône de l'application (Écran d'accueil Android)</h2>
@@ -16980,6 +17081,13 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       const compresser = compresserImage;
       /* Changement de rôle : enregistré tout de suite, puis l'application se recharge
          (écran, menu et rangement des données changent). */
+      // correcteur en ligne : enregistré tout de suite
+      panneau.addEventListener('change', (ev) => {
+        if (ev.target.id !== 'chkCorrecteur') return;
+        S.correcteur = Object.assign({}, S.correcteur, { enLigne: !!ev.target.checked });
+        Store.set(K.settings, S);
+        toast(ev.target.checked ? 'Correcteur complet activé (accords, orthographe)' : 'Correcteur de base seulement (dans le téléphone)');
+      });
       panneau.addEventListener('change', async (ev) => {
         const radio = ev.target.closest('input[name="role"]');
         if (!radio) return;
@@ -17794,6 +17902,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       return {
         t: 'fiche-bfr', v: f.v, id: txt(f.id), cree: txt(f.cree), _code: txt(f._code),
         numero: txt(f.numero).trim().slice(0, 40),
+        copiesRapport: (Array.isArray(f.copiesRapport) ? f.copiesRapport : []).map(txt).filter(m => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)).slice(0, 10),
         par: champs(f.par, TECH), pour: champs(f.pour, TECH),
         techniciens: liste(f.techniciens).map(t => (typeof t === 'string' ? { nom: t } : t))
           .map(t => champs(t, TECH)).filter(t => t.nom.trim()),
@@ -17822,6 +17931,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       const c = r.client || {}, e = r.envoi || {};
       return {
         t: 'fiche-bfr', v: 1, id: r.id, cree: new Date().toISOString(), numero: r.numeroIntervention,
+        copiesRapport: e.copiesRapport ? emailsDe(e.copies).slice(0, 10) : [],
         par: { nom: Report.nomComplet(S.technicien), fonction: S.technicien.fonction, tel: S.technicien.tel, email: S.technicien.email },
         pour: { nom: e.nom, fonction: e.fonction, tel: e.tel, email: e.email, site: e.site },
         techniciens: equipeFiche(r).filter(t => t && String(t.nom || '').trim())
@@ -17984,6 +18094,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
      le lien avec : la version courte (lien en tête, sans le détail) est alors utilisée. */
   function mailFiche(f, lien, objet) {
     const copies = equipeFiche().map(t => String(t.email || '').trim()).filter(m => /@/.test(m));
+    // autres destinataires : en copie de l'e-mail, sans être techniciens sur site
+    emailsDe(R.envoi && R.envoi.copies).forEach(m => { if (copies.indexOf(m) < 0) copies.push(m); });
     const dests = { to: [String(R.envoi.email || '').trim()], cc: copies };
     const url = urlMailto(dests, objet, messageFiche(f, lien));
     if (url.length <= 1900) return { url: url, court: false };
@@ -18437,8 +18549,15 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         <p class="small" style="margin-top:6px">Les techniciens qui ont un e-mail reçoivent la fiche en copie : chacun peut l'ouvrir dans son application.
           Votre liste (<strong>Ma liste</strong>, rangée par site) est proposée dès les premières lettres du nom ou du site ;
           un technicien saisi ici y entre à l'envoi de la fiche.</p>
+        <div class="field fiche-copies" style="margin-top:12px"><label>Autres destinataires en copie (facultatif)</label>
+          <input type="text" data-k="envoi.copies" value="${esc(e.copies || '')}" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"
+            placeholder="Ex. commercial@societe.fr, atelier@client.fr">
+          <label class="agreement" style="margin-top:8px"><input type="checkbox" data-kb="envoi.copiesRapport"${e.copiesRapport ? ' checked' : ''}>
+            <span>Les mettre aussi en copie du rapport du technicien</span></label>
+          <p class="small">Ils reçoivent l'e-mail de la fiche, sans être techniciens sur site ni figurer dans le compte rendu.</p></div>
         <div class="field" style="margin-top:12px"><label>Consignes pour le technicien</label>
-          <textarea data-k="envoi.consignes" rows="4" placeholder="Ex. Accès par le quai 3, badge à l'accueil. EPI : chaussures de sécurité, charlotte. Appeler M. Rivière en arrivant.">${esc(e.consignes)}</textarea></div>
+          <textarea data-k="envoi.consignes" rows="4" spellcheck="true" lang="fr" placeholder="Ex. Accès par le quai 3, badge à l'accueil. EPI : chaussures de sécurité, charlotte. Appeler M. Rivière en arrivant.">${esc(e.consignes)}</textarea>
+          <button type="button" class="btn-corriger" data-a="corriger-champ" data-cible="envoi.consignes">${(ICO.check && ICO.check(13)) || '✓'} Corriger</button></div>
       </div>
 
       <div class="card">
@@ -18593,6 +18712,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         ${ligne('Technicien', f.pour && f.pour.nom ? texteTechnicien(f.pour) : '')}
         ${(f.techniciens || []).map(t => ligne('Avec', texteTechnicien(t))).join('')}
         ${ligne('Langue du rapport', f.langue && typeof I18N !== 'undefined' ? 'français + ' + I18N.natif(f.langue) : '')}
+        ${ligne('Copie du rapport à', (f.copiesRapport || []).join(', '))}
       </div></div>
       ${gens.length ? `<div class="card fiche-moi"><h2>Vous êtes</h2>
         <div class="fm-puces">${gens.map((t, k) => `<button type="button" class="fm-puce${k === moiDefaut ? ' on' : ''}" data-moi="${k}">${esc(t.nom)}</button>`).join('')}
@@ -18717,6 +18837,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         photo: null, machineId: m ? m.id : '', machineSerie: p.machineSerie || '', machineNom: p.machineNom || '',
         prevue: true, statut: '' };
     });
+    // copies du rapport demandées par le SAV : en Cc de l'e-mail du rapport, absentes du compte rendu
+    if ((f.copiesRapport || []).length) r.copies = f.copiesRapport.join(', ');
     r.fiche = { id: f.id, numero: f.numero || '', par: f.par || {}, cree: f.cree || '', consignes: f.consignes || '', datePrevue: f.date || '',
       recueLe: new Date().toISOString() };
     R = r;
@@ -19082,6 +19204,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         <li><strong>Point client</strong> — en fin d'intervention, expliquez le déroulé puis faites signer le client sur l'écran.</li>
         <li><strong>Soumettre le rapport</strong> — le PDF (et la version Word) partent par e-mail au client et au responsable SAV. Vos nom et coordonnées figurent dans le bloc de signature.</li>
       </ol>
+      <p class="small"><strong>Orthographe :</strong> bouton <em>Corriger</em> sous les textes ; les accords et toute l'orthographe s'activent dans Réglages → Correcteur.</p>
       <p class="small"><strong>Heures :</strong> une pause oubliée se rattrape dans <em>Ajuster</em> (champ « Pause », en minutes) ; elle est déduite et imprimée à côté des horaires.</p>
       <p class="small"><strong>PC et téléphone :</strong> Menu → <em>Synchroniser PC ⇄ téléphone</em>. Un fichier commun rangé dans votre OneDrive / iCloud Drive / Google Drive garde la même chose sur les deux, sans doublon et sans e-mail.</p>
       <p class="small"><strong>Fiche préparée par le SAV :</strong> touchez le lien de l'intervention » : tout est déjà rempli. Pour chaque pièce préparée, indiquez « Laissée sur site » ou « Rapportée ».
@@ -19092,6 +19215,192 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <p class="small"><strong>Installation :</strong> dans Chrome, menu ⋮ → « Ajouter à l'écran d'accueil ». L'application fonctionne ensuite hors connexion.</p>
       <p class="small"><strong>Version de l'application :</strong> <span id="versionAppli">${self.SAV_VERSION || 'non versionnée'} (${self.SAV_DATE || '25/09/2026'})</span> — si l'application ne se met pas à jour, ce numéro (au support) dit quelle version tourne sur ce téléphone.</p>
       <button class="btn grey wide" data-a="fermer">Fermer</button></div>`);
+  }
+
+  /* ===================== Correcteur d'orthographe =========================
+     Bouton « Corriger » sous les textes (évènements, compte rendu, consignes) :
+     les fautes sont surlignées, chacune avec sa correction à accepter ou à ignorer.
+       - Toujours : le correcteur de l'application (dans le téléphone, hors connexion) :
+         accents des termes techniques, pluriels, participes, apostrophes, majuscules.
+       - Si activé (Réglages → Correcteur) : LanguageTool, le correcteur libre de
+         référence (orthographe, accords, conjugaison, grammaire). Le texte vérifié lui
+         est envoyé, seulement quand on touche « Corriger » ; LanguageTool ne le conserve pas.
+     Les noms du client, des contacts, des machines et des techniciens, les références
+     et les codes (avec chiffres ou en capitales) ne sont jamais signalés. */
+  const Correcteur = {
+    URL: 'https://api.languagetool.org/v2/check',
+    entites: function () {
+      const l = [];
+      const c = R.client || {};
+      [c.nom, c.contact, c.lieu].forEach(x => l.push(x));
+      (R.machines || []).concat([R.machine || {}]).forEach(m => { if (m) l.push(m.designation, m.modele, m.serie); });
+      (R.techniciens || []).forEach(t => t && l.push(t.nom));
+      l.push(Report.nomComplet(S.technicien), S.technicien.prenom, S.technicien.nom);
+      if (R.envoi) [R.envoi.nom].concat((R.envoi.equipe || []).map(t => t && t.nom)).forEach(x => l.push(x));
+      return l.map(x => String(x || '').trim()).filter(x => x.length > 1);
+    },
+    /* Suggestions du correcteur de l'application : différences mot à mot entre le texte
+       et sa version corrigée. */
+    local: function (texte) {
+      if (typeof CorrecteurFR === 'undefined' || !CorrecteurFR.corrigerTexte) return [];
+      let corr;
+      try { corr = CorrecteurFR.corrigerTexte(texte, this.entites()); } catch (e) { return []; }
+      if (!corr || corr === texte) return [];
+      /* Comparaison mot à mot (les espaces ne comptent pas) ; une suite de mots changés
+         donne une suggestion par mot quand le nombre de mots est le même (« les verin » →
+         « Les », « vérins »), sinon une seule (« l etancheite » → « l'étanchéité »). */
+      const mots = (t) => { const o = []; const re = /\S+/g; let x; while ((x = re.exec(t))) o.push({ m: x[0], d: x.index, f: x.index + x[0].length }); return o; };
+      const ma = mots(texte), mb = mots(corr);
+      const n = ma.length, m = mb.length;
+      if (n * m > 400000) return [];
+      const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = ma[i].m === mb[j].m ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      const groupes = [];
+      let i = 0, j = 0, g = null;
+      const fermer = () => { if (g) { groupes.push(g); g = null; } };
+      while (i < n || j < m) {
+        if (i < n && j < m && ma[i].m === mb[j].m) { fermer(); i++; j++; continue; }
+        if (!g) g = { a: [], b: [], posA: i < n ? ma[i].d : texte.length };
+        if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { g.b.push(mb[j]); j++; } else { g.a.push(ma[i]); i++; }
+      }
+      fermer();
+      const out = [];
+      groupes.forEach(gr => {
+        if (gr.a.length && gr.a.length === gr.b.length) {
+          gr.a.forEach((w, k) => out.push({ offset: w.d, length: w.f - w.d, remplacement: gr.b[k].m }));
+        } else if (gr.a.length) {
+          const d = gr.a[0].d, f = gr.a[gr.a.length - 1].f;
+          out.push({ offset: d, length: f - d, remplacement: gr.b.length ? corr.slice(gr.b[0].d, gr.b[gr.b.length - 1].f) : '' });
+        } else if (gr.b.length) {
+          // mot ajouté : collé au texte qui suit (ou en fin de texte)
+          out.push({ offset: gr.posA, length: 0, remplacement: corr.slice(gr.b[0].d, gr.b[gr.b.length - 1].f) + (gr.posA < texte.length ? ' ' : '') });
+        }
+      });
+      const hunks = out;
+      const sans = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return hunks.filter(h => texte.slice(h.offset, h.offset + h.length).trim() || h.remplacement.trim()).map(h => {
+        const avant = texte.slice(h.offset, h.offset + h.length);
+        const message = avant.toLowerCase() === h.remplacement.toLowerCase() ? 'Majuscule ou ponctuation'
+          : sans(avant).toLowerCase() === sans(h.remplacement).toLowerCase() ? 'Accent manquant' : 'Orthographe ou accord';
+        return { offset: h.offset, length: h.length, message: message, remplacements: [h.remplacement], source: 'local' };
+      });
+    },
+    /* LanguageTool : orthographe, accords, conjugaison. */
+    enLigne: async function (texte) {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const minuterie = setTimeout(() => { if (ctrl) ctrl.abort(); }, 12000);
+      try {
+        const corps = new URLSearchParams({ text: texte, language: 'fr' });
+        const rep = await fetch(this.URL, { method: 'POST', body: corps, signal: ctrl ? ctrl.signal : undefined,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        if (rep.status === 429) throw new Error('trop de vérifications à la suite : réessayez dans une minute');
+        if (!rep.ok) throw new Error('réponse ' + rep.status);
+        const d = await rep.json();
+        const noms = this.entites().map(x => x.toLowerCase());
+        return (d.matches || []).map(x => ({
+          offset: x.offset, length: x.length, message: x.message || x.shortMessage || 'À vérifier',
+          remplacements: (x.replacements || []).slice(0, 4).map(r => r.value).filter(v => v != null),
+          source: 'lt', type: x.rule && x.rule.issueType
+        })).filter(x => {
+          const mot = texte.substr(x.offset, x.length);
+          if (!mot.trim()) return !!x.remplacements.length;
+          if (/\d/.test(mot) || (/^[A-ZÀ-Ý0-9-]{2,}$/.test(mot) && x.type === 'misspelling')) return false;   // références, codes
+          const bas = mot.toLowerCase();
+          return !noms.some(nm => nm.indexOf(bas) >= 0 && x.type === 'misspelling');
+        });
+      } finally { clearTimeout(minuterie); }
+    },
+    /* Les deux réunies : LanguageTool l'emporte là où les deux signalent le même endroit. */
+    verifier: async function (texte) {
+      const local = this.local(texte);
+      if (!(S.correcteur && S.correcteur.enLigne)) return { liste: local, enLigne: 'off' };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return { liste: local, enLigne: 'horsligne' };
+      try {
+        const lt = await this.enLigne(texte);
+        const chevauche = (a, b) => a.offset < b.offset + Math.max(b.length, 1) && b.offset < a.offset + Math.max(a.length, 1);
+        return { liste: lt.concat(local.filter(x => !lt.some(y => chevauche(x, y)))).sort((a, b) => a.offset - b.offset), enLigne: 'ok' };
+      } catch (e) {
+        return { liste: local, enLigne: 'erreur', erreur: (e && e.name === 'AbortError') ? 'pas de réponse' : (e && e.message) || 'injoignable' };
+      }
+    }
+  };
+
+  /* Fenêtre de correction : le texte avec ses fautes surlignées, et pour chacune la
+     correction à accepter ou à ignorer. appliquer(nouveauTexte) enregistre chaque
+     correction acceptée dans le champ d'origine. */
+  function feuilleCorrection(texteDepart, appliquer, titre) {
+    let texte = String(texteDepart || '');
+    let liste = [], etat = null;
+    Ouvrir.ouvrir(null, `<div class="panel">
+      <div class="grab"></div><h3>${esc(titre || 'Corriger le texte')}</h3>
+      <div class="cor-texte" id="corTexte"></div>
+      <div id="corListe"><p class="hint">Vérification en cours…</p></div>
+      <div class="cor-etat" id="corEtat"></div>
+      <div class="btnrow" style="margin-top:12px">
+        <button type="button" class="btn ghost" data-cor="tout" disabled>Tout corriger</button>
+        <button type="button" class="btn or" data-a="fermer">Terminer</button></div></div>`, async (panneau) => {
+      const rendre = () => {
+        // aucune suggestion ne chevauche la précédente
+        liste = liste.sort((a, b) => a.offset - b.offset).filter((x, k, t) => !k || x.offset >= t[k - 1].offset + t[k - 1].length);
+        let h = '', pos = 0;
+        liste.forEach((x, k) => {
+          h += esc(texte.slice(pos, x.offset)) + `<mark data-cor-i="${k}" class="${x.source === 'lt' ? 'lt' : ''}">${esc(texte.substr(x.offset, x.length)) || '&#8203;'}</mark>`;
+          pos = x.offset + x.length;
+        });
+        $('#corTexte', panneau).innerHTML = (h + esc(texte.slice(pos))).replace(/\n/g, '<br>') || '<em>(texte vide)</em>';
+        $('#corListe', panneau).innerHTML = liste.length ? liste.map((x, k) => `<div class="cor-item" data-k="${k}">
+            <div class="cor-mot"><s>${esc(texte.substr(x.offset, x.length)) || '(rien)'}</s>${x.remplacements.length ? ' → <strong>' + esc(x.remplacements[0]) + '</strong>' : ''}</div>
+            <div class="small">${esc(x.message)}</div>
+            <div class="cor-choix">${x.remplacements.map((r, n) => `<button type="button" class="btn sm${n ? ' ghost' : ' or'}" data-cor="appliquer" data-k="${k}" data-r="${n}">${esc(r) || '(supprimer)'}</button>`).join('')}
+              <button type="button" class="btn sm grey" data-cor="ignorer" data-k="${k}">Ignorer</button></div></div>`).join('')
+          : `<div class="cor-ok">${(ICO.check && ICO.check(18)) || '✓'} ${etat ? 'Aucune faute trouvée.' : ''}</div>`;
+        $('[data-cor="tout"]', panneau).disabled = !liste.some(x => x.remplacements.length);
+      };
+      const appliquerUne = (k, n) => {
+        const x = liste[k];
+        if (!x || x.remplacements[n] == null) return;
+        const r = x.remplacements[n], delta = r.length - x.length;
+        texte = texte.slice(0, x.offset) + r + texte.slice(x.offset + x.length);
+        liste.splice(k, 1);
+        liste.forEach(y => { if (y.offset >= x.offset + x.length) y.offset += delta; });
+      };
+      panneau.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-cor]');
+        if (!b) {
+          const m = ev.target.closest('mark[data-cor-i]');
+          if (m) { const it = $('.cor-item[data-k="' + m.dataset.corI + '"]', panneau); if (it) it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+          return;
+        }
+        const a = b.dataset.cor;
+        if (a === 'appliquer') { appliquerUne(+b.dataset.k, +b.dataset.r); appliquer(texte); rendre(); }
+        else if (a === 'ignorer') { liste.splice(+b.dataset.k, 1); rendre(); }
+        else if (a === 'tout') {
+          for (let k = liste.length - 1; k >= 0; k--) if (liste[k].remplacements.length) appliquerUne(k, 0);
+          appliquer(texte); rendre();
+          toast('Corrections appliquées');
+        } else if (a === 'activer') {
+          S.correcteur = Object.assign({}, S.correcteur, { enLigne: true });
+          Store.set(K.settings, S);
+          lancer();
+        }
+      });
+      const lancer = async () => {
+        $('#corListe', panneau).innerHTML = '<p class="hint">Vérification en cours…</p>';
+        etat = await Correcteur.verifier(texte);
+        liste = etat.liste;
+        rendre();
+        const e = $('#corEtat', panneau);
+        e.innerHTML = etat.enLigne === 'ok'
+          ? 'Vérifié avec <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a> (orthographe, accords, conjugaison) et le correcteur de l\'application.'
+          : etat.enLigne === 'off'
+            ? `Vérification de base (dans le téléphone) : accents, pluriels, participes, majuscules.
+               <button type="button" class="btn sm ghost" data-cor="activer" style="margin-top:6px">Vérifier aussi les accords et toute l'orthographe</button>
+               <span class="small" style="display:block;margin-top:4px">Le texte est alors envoyé au correcteur en ligne LanguageTool, seulement quand vous touchez « Corriger » ; il n'est pas conservé. Réglable dans Réglages → Correcteur.</span>`
+            : etat.enLigne === 'horsligne' ? 'Hors connexion : vérification de base seulement (accents, pluriels, majuscules).'
+            : 'Correcteur en ligne injoignable (' + esc(etat.erreur || '') + ') : vérification de base seulement.';
+      };
+      await lancer();
+    });
   }
 
   /* ===================== Écoute globale =============================== */
@@ -19109,6 +19418,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       // champ retiré de l'écran (redessiné) : son « change » tardif écraserait la nouvelle valeur
       if (!t.isConnected) return;
       if (t.closest && t.closest('.sheet, .assistant')) return;
+      // case à cocher liée à l'intervention (data-kb : valeur vrai / faux)
+      if (t.dataset && t.dataset.kb) { setPath(R, t.dataset.kb, !!t.checked); planifier(); return; }
       if (t.dataset && t.dataset.k) {
         setPath(R, t.dataset.k, t.value); planifier();
         /* Un champ texte est déjà enregistré à la frappe. Le « change » d'un texte
@@ -19174,6 +19485,16 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       else if (a === 'fiche-nouvelle') nouvelleFiche();
       else if (a === 'fiche-destinataire') remplirTechnicien('dest', techniciensConnus().find(x => x.nom === b.dataset.nom));
       else if (a === 'fiche-liste-tech') feuilleTechniciens();
+      else if (a === 'corriger-champ') {
+        const k = b.dataset.cible;
+        const champ = document.querySelector('[data-k="' + k + '"]');
+        if (champ) setPath(R, k, champ.value);
+        feuilleCorrection(getPath(R, k) || '', (t) => {
+          setPath(R, k, t); planifier();
+          const c = document.querySelector('[data-k="' + k + '"]');
+          if (c) c.value = t;
+        });
+      }
       else if (a === 'fiche-ajouter-tech') {
         equipeFiche().push({ id: uid('t'), nom: '', fonction: '', tel: '', email: '' });
         planifier(); rendreTout();
@@ -19993,5 +20314,5 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   };
 })();
 </script>
-<script>window.SAV_VERSION="ef7f4641ea";window.SAV_DATE="17/12/2026";</script></body>
+<script>window.SAV_VERSION="730196a468";window.SAV_DATE="17/12/2026";</script></body>
 </html>

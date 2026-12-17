@@ -2899,3 +2899,28 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   border: 1px solid #86efac; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-size: 13.5px;
 }
 .sync-pret svg { flex: 0 0 auto; margin-top: 1px; }
+
+/* =========================================================================
+   CORRECTEUR D'ORTHOGRAPHE
+   ========================================================================= */
+.btn-corriger {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 4px 10px; min-height: 32px;
+  border: 1px solid var(--bfr-primary-border, #9be3fb); border-radius: 999px; background: var(--bfr-primary-light, #e6f8fe);
+  color: var(--bfr-secondary); font: 600 12.5px var(--font-body, inherit); cursor: pointer;
+}
+.cor-texte {
+  padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--bfr-border); border-radius: var(--radius-sm);
+  background: #fff; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; max-height: 38vh; overflow-y: auto;
+}
+.cor-texte mark { background: #fef3c7; border-bottom: 2px solid #f59e0b; border-radius: 3px; padding: 0 1px; cursor: pointer; color: inherit; }
+.cor-texte mark.lt { background: #fee2e2; border-bottom-color: #ef4444; }
+.cor-item { padding: 10px 0; border-bottom: 1px solid var(--bfr-border); }
+.cor-item:last-child { border-bottom: 0; }
+.cor-mot { font-size: 14.5px; overflow-wrap: anywhere; }
+.cor-mot s { color: #b91c1c; }
+.cor-mot strong { color: #15803d; }
+.cor-choix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cor-choix .btn { min-height: 34px; padding: 4px 10px; }
+.cor-ok { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-weight: 600; }
+.cor-etat { margin-top: 10px; font-size: 12.5px; color: var(--bfr-text-muted); }
+.btnrow-texte .btn { flex: 1 1 30%; min-width: 0; }

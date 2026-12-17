@@ -126,6 +126,7 @@
           else if (a === 'photo-lib') this.photoBibliotheque();
           else if (a === 'dictee') this.basculerDictee();
           else if (a === 'relire') this.relire();
+          else if (a === 'corriger') this.corriger();
           else if (a === 'fm-ajouter-point') this.ajouterPoint();
           else if (a === 'fm-retirer-point') { this.fm().points.splice(+b.dataset.k, 1); this.maj(); this.rendre(true); }
           else if (a === 'fm-maintenant') this.heureMaintenant(b.dataset.champ);
@@ -488,10 +489,12 @@
       const ev = this.ev;
       const icoMic = (window.ICO && (this.ecoute ? window.ICO.stop(16) : window.ICO.mic(18))) || '';
       const icoRelire = (window.ICO && window.ICO.speaker(18)) || '';
-      return `<textarea id="evTexte" class="ev-texte" rows="${lignes || 7}" placeholder="${esc(exemple)}">${esc(ev.texte || '')}</textarea>
-        <div class="btnrow" style="margin-top:10px">
+      const icoCorr = (window.ICO && window.ICO.check(18)) || '✓';
+      return `<textarea id="evTexte" class="ev-texte" rows="${lignes || 7}" spellcheck="true" lang="fr" placeholder="${esc(exemple)}">${esc(ev.texte || '')}</textarea>
+        <div class="btnrow btnrow-texte" style="margin-top:10px">
           <button class="btn ${this.ecoute ? 'or' : 'ghost'}" data-a="dictee">${icoMic} ${this.ecoute ? 'Arrêter la dictée' : 'Dicter'}</button>
           <button class="btn ghost" data-a="relire" ${ev.texte ? '' : 'disabled'}>${icoRelire} Relire</button>
+          ${this.ctx.corriger ? `<button class="btn ghost" data-a="corriger">${icoCorr} Corriger</button>` : ''}
         </div>
         ${this.ecoute ? `<p class="dictee-active"><span class="dictee-point"></span>À l'écoute — prenez votre temps, les pauses n'arrêtent pas la dictée.
           Vous pouvez aussi corriger le texte à la main pendant ce temps.</p>` : ''}
@@ -519,6 +522,21 @@
             }).join('')}
           </select>
         </div>` : '';
+    }
+
+    /* Correcteur d'orthographe : le texte de l'évènement, surligné avec ses fautes. */
+    corriger() {
+      if (!this.ctx.corriger) return;
+      if (this.ecoute) this.arreterDictee();
+      const champ = this.overlay.querySelector('#evTexte');
+      if (champ) this.ev.texte = champ.value;
+      if (!valeur(this.ev.texte)) { this.toast('Écrivez ou dictez d\'abord le texte'); return; }
+      this.ctx.corriger(this.ev.texte, (t) => {
+        this.ev.texte = t;
+        const c = this.overlay.querySelector('#evTexte');
+        if (c) c.value = t;
+        this.maj();
+      });
     }
 
     /* ---------- demande du client ---------- */
