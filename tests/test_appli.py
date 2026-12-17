@@ -1852,6 +1852,15 @@ async def test_synchro_pc_telephone(nav, adresse):
     await m.click('.sheet.open [data-a="synchro"]'); await m.wait_for_timeout(400)
     verifier(await m.query_selector('.sheet.open [data-sync="ouvrir"]') and not await m.query_selector('.sheet.open [data-sync="choisir"]'),
              'sur téléphone, la synchro doit passer par « Ouvrir / Enregistrer »')
+    # Android : « Enregistrer » passe par la fenêtre « Enregistrer sous » du système (dossier partagé au choix)
+    await m.evaluate('''() => { window.__ecrit = null; window.showSaveFilePicker = async () => ({
+      createWritable: async () => ({ write: async (b) => { window.__ecrit = await b.text(); }, close: async () => {} }) }); }''')
+    await m.set_input_files('#syncFichier', files=[{'name': 'synchro-bfr.json', 'mimeType': 'application/json', 'buffer': ('\ufeff' + f4).encode('utf-8')}])
+    await m.wait_for_selector('.sheet.open .sync-enregistrer', timeout=15000)
+    await m.click('.sheet.open .sync-enregistrer')
+    await m.wait_for_timeout(800)
+    ecrit = await m.evaluate('window.__ecrit')
+    verifier(ecrit and sorted(x['client']['nom'] for x in json.loads(ecrit)['rapports']) == ['DELTA', 'GAMMA'], 'fichier non écrit par « Enregistrer sous »')
     await ctx.close()
     # PC dont le navigateur refuse l'accès au fichier : bascule sur « Ouvrir / Enregistrer »
     refus = await Telephone(nav, adresse).ouvrir()

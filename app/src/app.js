@@ -4176,7 +4176,9 @@
   async function synchroniserAvec(texte, opts) {
     let dist = {};
     if (String(texte || '').trim()) {
-      try { dist = JSON.parse(texte); } catch (e) { throw new Error('Ce fichier n\'est pas un fichier de synchronisation lisible.'); }
+      try { dist = JSON.parse(texte); } catch (e) {
+        throw new Error('Ce fichier n\'est pas un fichier de synchronisation lisible (' + texte.length + ' caractères, début : « ' + texte.slice(0, 30).replace(/\s+/g, ' ') + ' »). Choisissez « ' + NOM_SYNCHRO + ' ».');
+      }
       if (!dist || (dist.type !== 'synchro-bfr' && !Array.isArray(dist.rapports))) throw new Error('Ce fichier n\'est pas un fichier de synchronisation BFR.');
     }
     const loc = await etatLocalSynchro(opts);
@@ -4260,7 +4262,35 @@
 
   /* Enregistrement du fichier commun sur téléphone : menu Partager (« Enregistrer dans
      Fichiers » sur iPhone, Drive / OneDrive sur Android), sinon téléchargement. */
+  /* Lecture du fichier choisi : certains fournisseurs (OneDrive, Drive sur Android)
+     refusent une des deux méthodes ; marque d'ordre des octets retirée. */
+  async function lireFichierSynchro(fic) {
+    let texte;
+    try { texte = await fic.text(); } catch (e1) {
+      try {
+        texte = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result || '')); r.onerror = () => ko(r.error || new Error('lecture')); r.readAsText(fic); });
+      } catch (e2) {
+        throw new Error('Le téléphone n\'a pas pu lire « ' + (fic.name || 'le fichier') + ' » (' + ((e2 && e2.name) || 'erreur') +
+          '). S\'il est dans OneDrive ou Drive, ouvrez d\'abord ce dossier dans l\'application OneDrive / Drive pour qu\'il soit téléchargé, puis réessayez.');
+      }
+    }
+    return String(texte || '').replace(/^\uFEFF/, '');
+  }
+
   async function enregistrerFichierSynchro(blob) {
+    /* Android (Chrome) et ordinateurs : fenêtre « Enregistrer sous » du système, qui laisse
+       choisir le dossier partagé (OneDrive, Drive…) et remplacer le fichier existant. */
+    if (typeof window.showSaveFilePicker === 'function' && !dansUnCadre()) {
+      try {
+        const h = await window.showSaveFilePicker({ suggestedName: NOM_SYNCHRO, types: TYPES_FICHIER_SYNCHRO });
+        const w = await h.createWritable();
+        await w.write(blob); await w.close();
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return false;
+        console.warn('Enregistrer sous :', e);          // refusé : partage ou téléchargement ci-dessous
+      }
+    }
     const fichier = new File([blob], NOM_SYNCHRO, { type: 'application/json' });
     if (navigator.canShare && !dansUnCadre()) {
       let peut = false;
@@ -4319,7 +4349,12 @@
       };
       const occupe = async (txt, travail) => {
         afficherChargement(txt);
-        try { return await travail(); } catch (e) { console.error('Synchro :', e); afficher([e && e.message ? e.message : 'Synchronisation impossible.'], true); return null; } finally { masquerChargement(); }
+        try { return await travail(); } catch (e) {
+          console.error('Synchro :', e);
+          afficher([(e && e.message ? e.message : 'Synchronisation impossible.'), 'Détail technique : ' + ((e && e.name) || 'Erreur') + ' — version ' + (self.SAV_VERSION || '?')], true);
+          resultat.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return null;
+        } finally { masquerChargement(); }
       };
       /* Première fois : le dossier partagé est encore vide, il n'y a rien à ouvrir. On
          commence donc par CRÉER le fichier commun (ici, ou sur le PC), puis l'autre
@@ -4348,7 +4383,8 @@
         } else if (fichierPret) {
           zone.innerHTML = `<div class="sync-pret">${(ICO.check && ICO.check(18)) || '✓'} <span><strong>Synchronisation faite sur cet appareil.</strong><br>
               Dernière étape : enregistrer le fichier commun mis à jour dans le dossier partagé, à la place de l'ancien
-              (iPhone : <em>Enregistrer dans Fichiers</em> → même dossier → <em>Remplacer</em>).</span></div>
+              (Android : choisissez le dossier OneDrive / Drive dans la fenêtre, touchez l'ancien fichier pour le remplacer ;
+              iPhone : <em>Enregistrer dans Fichiers</em> → même dossier → <em>Remplacer</em>).</span></div>
             <button class="btn or wide sync-enregistrer" data-sync="enregistrer">${(ICO.download && ICO.download(16)) || ''} Enregistrer le fichier commun</button>
             <button class="btn ghost wide" style="margin-top:8px" data-sync="ouvrir">Ouvrir un autre fichier commun</button>${champFichier}`;
         } else if (premiereFois()) {
@@ -4403,7 +4439,11 @@
         if (ev.target.id !== 'syncFichier' || !ev.target.files[0]) return;
         const fic = ev.target.files[0];
         ev.target.value = '';
-        const fait = await occupe('Synchronisation…', async () => synchroniserAvec(await fic.text(), opts()));
+        const fait = await occupe('Synchronisation…', async () => {
+          const texte = await lireFichierSynchro(fic);
+          if (!texte.trim() && fic.size > 0) throw new Error('Le fichier « ' + fic.name + ' » a été lu vide : il n\'est pas encore téléchargé sur ce téléphone.');
+          return synchroniserAvec(texte, opts());
+        });
         if (!fait) return;
         fichierPret = fait.blob;
         await rendreActions();
