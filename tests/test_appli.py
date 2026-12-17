@@ -1282,12 +1282,19 @@ async def test_balayage_formation_fiches(nav, adresse):
       out.propre = [f.cree, f.langue, f.client.tel, f.machines.length, f.pieces.length, f.pieces[0].quantite, f.techniciens.length];
       out.encode = (await F.decoder('https://safelinks.exemple/?url=' + encodeURIComponent(lien))).client.nom;
       out.coupe = (await F.decoder('Bonjour,\\n' + base + code.slice(0, 30) + '\\n' + code.slice(30) + '\\nMarc')).client.nom;
+      // texte brut coupé tous les 76 caractères (Outlook sur PC), lien entre chevrons
+      const long = await F.encoder({ t: 'fiche-bfr', v: 1, id: 'r2', client: { nom: 'ACME' },
+        consignes: Array.from({ length: 300 }, (_, k) => ((k * 7919) % 100003).toString(36)).join(' ') });
+      out.longueur = long.length;
+      out.outlook = (await F.decoder('Bonjour,\\nTouchez ce lien :\\n' + ('<' + base + long + '>').match(/.{1,76}/g).join('\\n') + '\\n\\nMarc')).client.nom;
       const D = window.DecompressionStream;
       window.DecompressionStream = function () { throw new TypeError('deflate-raw non pris en charge'); };
       try { out.ancien = (await F.decoder(lien)).client.nom; } finally { window.DecompressionStream = D; }
       return out; }''')
     verifier(res['propre'] == ['5', '', '33', 1, 1, 1, 1], 'champs du lien mal vérifiés : %s' % res['propre'])
-    verifier(res['encode'] == 'ACME' and res['coupe'] == 'ACME' and res['ancien'] == 'ACME', 'lien encodé/coupé/ancien navigateur : %s' % res)
+    verifier(res['longueur'] > 76 * 8, 'lien de test trop court : %s' % res['longueur'])
+    verifier(res['encode'] == 'ACME' and res['coupe'] == 'ACME' and res['ancien'] == 'ACME' and res['outlook'] == 'ACME',
+             'lien encodé/coupé/ancien navigateur : %s' % res)
 
     # --- écrans de 320 px : rien ne dépasse ---
     await pg.set_viewport_size({'width': 320, 'height': 640})
@@ -1476,6 +1483,12 @@ async def test_techniciens_et_numero(nav, adresse):
     await pa.click('[data-a="fiche-copier-message"]')
     await pa.wait_for_timeout(800)
     message = await pa.evaluate('navigator.clipboard.readText()')
+    # copie « riche » : un vrai lien cliquable une fois collé dans Outlook ou Gmail ; lien entre chevrons dans le texte brut
+    html_copie = await pa.evaluate('''async () => { const it = (await navigator.clipboard.read())[0];
+      return it.types.includes('text/html') ? await (await it.getType('text/html')).text() : ''; }''')
+    verifier('>Ouvrir la fiche d\'intervention N° INT-2026-0042 — FROMAGERIE DU JURA</a>' in html_copie and '#fiche=' in html_copie,
+             'lien cliquable absent de la copie : %s' % html_copie[:200])
+    verifier(re.search(r'<https?://[^\s>]+#fiche=[zj][A-Za-z0-9_-]+>', message), 'lien sans chevrons dans le message')
     for attendu in ['Voici la fiche de l\'intervention N° INT-2026-0042 prévue le 02/04/2099',
                     'Avec : Julie MARTIN (Mécanicienne — Coulommiers — 06 55 44 33 22) ; Paul LEROY (Régleur — Agence Sud)']:
         verifier(attendu in message, '« %s » absent du message' % attendu[:70])
@@ -1811,6 +1824,22 @@ async def test_synchro_pc_telephone(nav, adresse):
       const r = APP.synchro.fusion(loc, dist).fichier;
       return { f: r.fiches.map(x => x.id + ':' + (x.x || '')), t: r.techniciens.map(x => x.nom + ':' + (x.site || '')) }; }''')
     verifier(regles == {'f': ['f1:2'], 't': ['luc petit:Blyes']}, 'règles de fusion : %s' % regles)
+    # première fois sur un téléphone, dossier partagé encore vide : créer le fichier commun puis l'enregistrer
+    neuf = await Telephone(nav, adresse).ouvrir()
+    c = neuf.pg
+    await c.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
+    await neuf.fermer_feuilles()
+    await neuf.client('EPSILON')
+    await c.evaluate('() => { window.showOpenFilePicker = undefined; window.showSaveFilePicker = undefined; }')
+    await neuf.menu('synchro')
+    verifier('n\'existe pas encore' in await c.inner_text('#syncActions'), 'le choix « première fois » doit être proposé')
+    await c.click('.sheet.open [data-sync="creer"]')
+    await c.wait_for_selector('.sheet.open .sync-enregistrer', timeout=15000)
+    async with c.expect_download(timeout=15000) as dl:
+        await c.click('.sheet.open .sync-enregistrer')
+    cree = json.loads(open(await (await dl.value).path(), encoding='utf-8').read())
+    verifier(cree['type'] == 'synchro-bfr' and [r['client']['nom'] for r in cree['rapports']] == ['EPSILON'], 'fichier créé depuis le téléphone')
+    await neuf.fermer()
     await pc.fermer()
     await tel.fermer()
     pc.erreurs += tel.erreurs

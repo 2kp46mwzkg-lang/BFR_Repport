@@ -110,6 +110,8 @@ pièces à emporter, consignes) et vous l'envoyer par e-mail.
 
 - **Touchez le lien de l'e-mail** : l'application affiche la fiche reçue → **« Créer
   l'intervention »**. Tout est déjà rempli ; les consignes sont rappelées en tête.
+- **Lien pas cliquable** (sur PC, par exemple) : copiez le message en entier, ouvrez
+  l'application dans le navigateur, puis **Menu → Recevoir une fiche** et collez.
 - **N° d'intervention** : si le responsable SAV en a donné un, c'est le numéro de votre
   rapport (il remplace la numérotation automatique pour cette intervention).
 - **Vous êtes** : touchez votre nom parmi les personnes de la fiche (le destinataire est

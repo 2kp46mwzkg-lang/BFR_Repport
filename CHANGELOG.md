@@ -34,10 +34,25 @@
     laisse qu'une intervention ;
   - PC (Chrome, Edge) : le fichier est retrouvé et réécrit tout seul ; téléphone : ouvrir le
     fichier, puis l'enregistrer au même endroit ;
+  - **première fois** (dossier partagé encore vide, rien à ouvrir) : l'écran propose d'abord
+    « Créer le fichier commun », puis un seul bouton « Enregistrer le fichier commun » ;
+    l'autre appareil l'ouvre ensuite ; le sélecteur de fichier n'a plus de filtre (l'iPhone
+    grisait parfois les .json) ;
   - rôle et icône propres à chaque appareil ; une intervention ouverte n'est jamais supprimée
     par une synchro ; le ménage d'un téléphone ne touche que ce téléphone ;
   - la date de modification d'un rapport ne bouge plus quand rien n'a changé (sinon une
     simple ouverture rendait un rapport « plus récent » à tort).
+- **Lien de la fiche cliquable sur PC** : Outlook coupe le texte brut tous les 76 caractères,
+  et le long lien de la fiche n'était plus cliquable. Désormais :
+  - dans l'e-mail, le lien est écrit entre chevrons `<…>` (notation standard qui garde un
+    lien entier même coupé sur plusieurs lignes) ;
+  - « Copier le message » et « Copier le lien » copient un **vrai lien cliquable**
+    (« Ouvrir la fiche d'intervention N° … — client ») : collé dans Outlook, Gmail ou Teams,
+    il se clique ; ailleurs, c'est le texte brut ;
+  - « Envoyer par e-mail » sur PC copie aussi ce message à lien cliquable, à coller (Ctrl+V)
+    si la messagerie affiche un lien inerte ;
+  - côté technicien, *Menu → Recevoir une fiche* recolle un lien coupé en beaucoup de
+    morceaux (jusqu'à 80 lignes, avant 6) ; le message le rappelle en fin de texte.
 - 4 nouveaux tests (18 en tout).
 
 # Responsable SAV : liste de techniciens par site, N° d'intervention — 29/10/2026

@@ -169,6 +169,11 @@ application crée l'intervention pré-remplie. Il indique ensuite pour chaque pi
 
 - La fiche est **dans le lien** (après `#fiche=`, compressée) : aucun serveur, aucune base
   en ligne ; elle ne voyage que dans l'e-mail.
+- **Lien cliquable partout** : dans l'e-mail, le lien est entre chevrons `<…>` (Outlook sur PC
+  le garde entier malgré sa coupure des lignes à 76 caractères) ; *Copier le message* et
+  *Copier le lien* copient un vrai lien cliquable (« Ouvrir la fiche d'intervention… ») à
+  coller dans Outlook, Gmail ou Teams. Lien resté inerte : copier tout le message, puis
+  *Menu → Recevoir une fiche* (le lien coupé en morceaux est recollé).
 - L'adresse mise dans le lien est celle de la page ; dans un aperçu (artefact), la renseigner
   dans *Réglages → Rôle* (ou par le fichier « réglages d'équipe », clé `lienApp`).
 - iPhone avec l'application sur l'écran d'accueil : le lien s'ouvre dans Safari ; *Copier la

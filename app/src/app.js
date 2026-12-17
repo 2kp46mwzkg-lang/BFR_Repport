@@ -4297,20 +4297,42 @@
         afficherChargement(txt);
         try { return await travail(); } catch (e) { console.error('Synchro :', e); afficher([e && e.message ? e.message : 'Synchronisation impossible.'], true); return null; } finally { masquerChargement(); }
       };
+      /* Première fois : le dossier partagé est encore vide, il n'y a rien à ouvrir. On
+         commence donc par CRÉER le fichier commun (ici, ou sur le PC), puis l'autre
+         appareil l'ouvre. */
+      const premiereFois = () => !(Store.get(CLE_SYNCHRO, null) || {}).derniere;
+      const choixPremiereFois = (creer, ouvrir) => `<div class="sync-premiere">
+          <div class="sync-choix">
+            <strong>Le fichier commun n'existe pas encore</strong>
+            <small>Le dossier OneDrive / iCloud Drive est vide : créez le fichier ici, puis rangez-le dans ce dossier.</small>
+            ${creer}
+          </div>
+          <div class="sync-choix">
+            <strong>Il a déjà été créé (sur le PC par exemple)</strong>
+            <small>Ouvrez « ${NOM_SYNCHRO} » dans le dossier partagé.</small>
+            ${ouvrir}
+          </div></div>`;
+      const champFichier = '<input type="file" id="syncFichier" hidden>';   // sans filtre : l'iPhone grise parfois les .json filtrés
       const rendreActions = async () => {
         if (direct) {
           const h = await FichierSynchro.lire();
           zone.innerHTML = h ? `<div class="sync-fichier">${(ICO.fileText && ICO.fileText(16)) || ''} Fichier commun : <strong>${esc(h.name || NOM_SYNCHRO)}</strong></div>
               <button class="btn or wide" data-sync="maintenant">${(ICO.sync && ICO.sync(16)) || ''} Synchroniser maintenant</button>
               <div class="btnrow" style="margin-top:8px"><button class="btn ghost" data-sync="choisir">Choisir un autre fichier</button></div>`
-            : `<button class="btn or wide" data-sync="choisir">Choisir le fichier commun</button>
-              <button class="btn ghost wide" style="margin-top:8px" data-sync="creer">Créer le fichier commun</button>
-              <p class="small">Choisissez le fichier « ${NOM_SYNCHRO} » déjà créé par un autre appareil, ou créez-le ici.</p>`;
+            : choixPremiereFois('<button class="btn or wide" data-sync="creer">Créer le fichier commun</button>',
+                '<button class="btn ghost wide" data-sync="choisir">Choisir le fichier commun</button>');
+        } else if (fichierPret) {
+          zone.innerHTML = `<div class="sync-pret">${(ICO.check && ICO.check(18)) || '✓'} <span>Fichier commun prêt. Dernière étape : l'enregistrer dans le dossier partagé
+              (iPhone : <em>Enregistrer dans Fichiers</em> → OneDrive ou iCloud Drive → <em>Enregistrer</em>, ou <em>Remplacer</em> s'il existe déjà).</span></div>
+            <button class="btn or wide sync-enregistrer" data-sync="enregistrer">${(ICO.download && ICO.download(16)) || ''} Enregistrer le fichier commun</button>
+            <button class="btn ghost wide" style="margin-top:8px" data-sync="ouvrir">Ouvrir un autre fichier commun</button>${champFichier}`;
+        } else if (premiereFois()) {
+          zone.innerHTML = choixPremiereFois('<button class="btn or wide" data-sync="creer">Créer le fichier commun</button>',
+            '<button class="btn ghost wide" data-sync="ouvrir">Ouvrir le fichier commun</button>') + champFichier;
         } else {
           zone.innerHTML = `<button class="btn or wide" data-sync="ouvrir">1. Ouvrir le fichier commun</button>
-            <button class="btn wide" style="margin-top:8px" data-sync="enregistrer"${fichierPret ? '' : ' disabled'}>2. Enregistrer le fichier commun</button>
-            <button class="btn ghost wide" style="margin-top:8px" data-sync="creer">Créer le fichier commun (première fois)</button>
-            <input type="file" id="syncFichier" accept=".json,application/json" hidden>`;
+            <button class="btn wide" style="margin-top:8px" data-sync="enregistrer" disabled>2. Enregistrer le fichier commun</button>
+            <p class="small">Le fichier n'est plus dans le dossier ? <a href="#" data-sync="creer">Le recréer depuis cet appareil</a>.</p>${champFichier}`;
         }
       };
       await rendreActions();
@@ -4333,16 +4355,20 @@
         if (!fait) return;
         fichierPret = fait.blob;
         await rendreActions();
-        afficher(fait.resume.concat(['Étape 2 : enregistrez le fichier commun au même endroit, en remplaçant l\'ancien.']));
+        afficher(fait.resume);
       });
       panneau.addEventListener('click', async (ev) => {
         const b = ev.target.closest('[data-sync]');
         if (!b) return;
+        ev.preventDefault();
         const a = b.dataset.sync;
         if (a === 'ouvrir') { $('#syncFichier', panneau).click(); return; }
         if (a === 'enregistrer') {
           if (!fichierPret) return;
-          if (await enregistrerFichierSynchro(fichierPret)) toast('Fichier commun enregistré', 3000);
+          if (await enregistrerFichierSynchro(fichierPret)) {
+            toast('Fichier commun enregistré', 3000);
+            afficher(['Fichier commun enregistré. Sur l\'autre appareil : Menu → Synchroniser PC ⇄ téléphone → ouvrir ce fichier.']);
+          }
           return;
         }
         if (a === 'maintenant') { const h = await FichierSynchro.lire(); if (h) await synchroDirecte(h, false); return; }
@@ -4366,7 +4392,9 @@
             if (!fait) return;
             fichierPret = fait.blob;
             await rendreActions();
-            afficher(['Fichier commun prêt : touchez « 2. Enregistrer le fichier commun » et rangez-le dans votre OneDrive, iCloud Drive ou Google Drive.']);
+            resultat.hidden = true;
+            const bouton = $('.sync-enregistrer', panneau);
+            if (bouton) bouton.scrollIntoView({ block: 'center', behavior: 'smooth' });
           }
         }
       });
@@ -5323,7 +5351,8 @@
       const m = /fiche=([zj][A-Za-z0-9_-]{8,})/.exec(t);
       if (m) {
         out.push(m[1]);
-        const suite = t.slice(m.index + 6 + m[1].length).split(/\s+/).slice(1, 7);
+        // lien coupé par la messagerie (Outlook coupe le texte brut tous les 76 caractères) : morceaux recollés
+        const suite = t.slice(m.index + 6 + m[1].length).split(/\s+/).slice(1, 80);
         let joint = m[1];
         for (const morceau of suite) {
           const debut = /^[A-Za-z0-9_-]+/.exec(morceau);
@@ -5487,12 +5516,18 @@
     LienPret.minuterie = setTimeout(() => { lienFiche().catch(() => {}); }, 300);
   }
   /* court : sans le détail, quand le message complet serait trop long pour la messagerie. */
-  function messageFiche(f, lien, court) {
+  /* Lignes du message de la fiche ; LIEN_FICHE marque la place du lien.
+     Texte brut : le lien est écrit entre chevrons <…> (notation standard) : la messagerie
+     le garde entier même quand elle coupe les lignes longues (Outlook sur PC coupe le
+     texte brut tous les 76 caractères, et le lien n'était alors plus cliquable).
+     Version HTML (copier / coller) : un vrai lien cliquable, au texte court. */
+  const LIEN_FICHE = {};
+  function lignesFiche(f, court) {
     const c = f.client || {};
     const prenom = String((f.pour && f.pour.nom) || '').trim().split(/\s+/)[0];
     const l = ['Bonjour' + (prenom ? ' ' + prenom : '') + ',', '',
       'Voici la fiche de l\'intervention' + (f.numero ? ' N° ' + f.numero : '') + (f.date ? ' prévue le ' + Report.frDate(f.date) : '') + (c.nom ? ' chez ' + c.nom : '') + '.',
-      'Touchez ce lien : l\'application crée l\'intervention avec toutes ces informations.', lien, ''];
+      'Touchez ou cliquez ce lien : l\'application crée l\'intervention avec toutes ces informations.', LIEN_FICHE, ''];
     if (court) {
       l.push('Le détail (machine, pièces à emporter, consignes) est dans la fiche.');
     } else {
@@ -5509,10 +5544,35 @@
     }
     if (f.consignes) l.push('', 'Consignes :', f.consignes);
     }
-    l.push('', 'iPhone, application installée sur l\'écran d\'accueil : copiez le lien, puis dans l\'application, Menu → Recevoir une fiche.');
+    l.push('', 'Lien non cliquable, ou application installée sur l\'écran d\'accueil de l\'iPhone : copiez ce message en entier, puis dans l\'application, Menu → Recevoir une fiche.');
     const sig = [f.par && f.par.nom, f.par && f.par.fonction, f.par && f.par.tel].filter(Boolean);
     if (sig.length) l.push('', sig.join(' — '));
-    return l.join('\n');
+    return l;
+  }
+  function messageFiche(f, lien, court) {
+    return lignesFiche(f, court).map(x => x === LIEN_FICHE ? '<' + lien + '>' : x).join('\n');
+  }
+  function messageFicheHTML(f, lien, court) {
+    const a = `<a href="${esc(lien)}">${esc(titreLienFiche(f))}</a>`;
+    return '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' + lignesFiche(f, court).map(x => x === LIEN_FICHE
+      ? '<p style="margin:8px 0"><strong>' + a + '</strong></p>' : (x ? esc(x) : '') + '<br>').join('') + '</div>';
+  }
+  function titreLienFiche(f) {
+    return 'Ouvrir la fiche d\'intervention' + (f.numero ? ' N° ' + f.numero : '') + (f.client && f.client.nom ? ' — ' + f.client.nom : '');
+  }
+  /* Copie « riche » : texte brut ET HTML. Collé dans Outlook, Gmail ou Teams, le lien
+     est cliquable ; collé ailleurs (SMS, bloc-notes), c'est le texte brut. */
+  async function ecrirePressePapierRiche(texte, html) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem === 'function') {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/plain': new Blob([texte], { type: 'text/plain' }),
+          'text/html': new Blob([html], { type: 'text/html' })
+        })]);
+        return true;
+      }
+    } catch (_) { /* copie riche refusée : texte brut */ }
+    return ecrirePressePapier(texte);
   }
   function ecrirePressePapier(txt) {
     try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt).then(() => true, () => false); } catch (_) {}
@@ -5551,11 +5611,14 @@
     const f = Fiche.depuis(R);
     const objet = 'Fiche d\'intervention' + (f.numero ? ' N° ' + f.numero : '') + ' — ' + (f.client.nom || '') + (f.date ? ' — ' + Report.frDate(f.date) : '');
     const message = messageFiche(f, lien);
+    const messageHTML = messageFicheHTML(f, lien);
     const champ = $('#ficheLien');
     if (champ) { champ.value = lien; champ.closest('.fiche-lien').hidden = false; }
     if (mode === 'lien' || mode === 'message') {
-      const ok = await ecrirePressePapier(mode === 'lien' ? lien : message);
-      toast(ok ? (mode === 'lien' ? 'Lien de la fiche copié' : 'Message copié : collez-le dans votre messagerie')
+      const ok = mode === 'lien'
+        ? await ecrirePressePapierRiche(lien, `<a href="${esc(lien)}">${esc(titreLienFiche(f))}</a>`)
+        : await ecrirePressePapierRiche(message, messageHTML);
+      toast(ok ? (mode === 'lien' ? 'Lien de la fiche copié (cliquable une fois collé dans un e-mail)' : 'Message copié avec un lien cliquable : collez-le dans votre e-mail')
                : 'Copie impossible : sélectionnez le lien affiché et copiez-le', 3500);
       return;
     }
@@ -5567,8 +5630,8 @@
         return;
       }
     } else {
-      // le message complet est aussi copié : à coller si la messagerie le coupe
-      const copie = ecrirePressePapier(message);
+      // le message complet est aussi copié, avec un lien cliquable : à coller si la messagerie le coupe
+      const copie = ecrirePressePapierRiche(message, messageHTML);
       if (dansUnCadre()) {
         // aperçu (artefact) : la messagerie ne s'ouvre pas d'ici ; rien n'est envoyé
         copie.then(ok => toast(ok ? 'Message copié : collez-le dans un e-mail à ' + R.envoi.email.trim()
@@ -5576,7 +5639,9 @@
         return;
       }
       const mail = mailFiche(f, lien, objet);
-      if (mail.court) toast('Message court envoyé à la messagerie ; le message complet est copié si vous voulez le coller', 5000);
+      const surPC = !/Android|iPhone|iPad/i.test(navigator.userAgent || '');
+      if (mail.court) toast('Message court envoyé à la messagerie ; le message complet (lien cliquable) est copié si vous voulez le coller', 5000);
+      else if (surPC) toast('Lien pas cliquable dans votre e-mail ? Effacez le texte et collez (Ctrl+V) : le message copié a un lien cliquable', 6000);
       window.location.href = mail.url;
     }
     R.envoi.envoyeeLe = new Date().toISOString();

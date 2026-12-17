@@ -2885,3 +2885,17 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   .nature .ico { flex-basis: 30px; height: 30px; }
   .nature .lib small { font-size: 11px; }
 }
+
+/* Synchro : première fois (le dossier partagé est vide) et fichier prêt à enregistrer */
+.sync-premiere { display: grid; gap: 10px; }
+.sync-choix {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px;
+  border: 1px solid var(--bfr-border); border-radius: var(--radius-sm); background: #fff;
+}
+.sync-choix small { color: var(--bfr-text-muted); font-size: 12.5px; line-height: 1.35; }
+.sync-choix .btn { margin-top: 4px; }
+.sync-pret {
+  display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; padding: 10px 12px;
+  border: 1px solid #86efac; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-size: 13.5px;
+}
+.sync-pret svg { flex: 0 0 auto; margin-top: 1px; }
