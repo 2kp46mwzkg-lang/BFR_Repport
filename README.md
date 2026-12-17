@@ -86,8 +86,9 @@ Déroulé de l'intervention, calqué sur la fiche papier :
 | Étape | Contenu |
 |---|---|
 | **Client & machine(s)** | Client par **autocomplétion** (3 lettres), contact sur site, fonction, téléphone du client, e-mail, adresse, lieu d'intervention, logo du client (facultatif), machine principale (désignation, modèle, n° de série) et bouton **➕ Ajouter une autre machine** pour les interventions multi-machines, collègues accompagnants sur site (**➕ Ajouter un collègue**), **type d'intervention** (SAV / dépannage, Audit, SAV + audit : titre du rapport et ordre des parties), objet de la demande, N° de rapport `AAMMJJ-NN` généré automatiquement |
-| **Chrono & Multi-jours** | Bouton **Démarrer l'intervention** : l'heure de début est horodatée. Pauses et fin d'intervention ; la durée sur site est calculée pauses déduites. **Plusieurs jours** : une pause le soir reprise le lendemain, ou **Reprendre** après « Terminer » un autre jour, ouvre automatiquement une nouvelle journée (la précédente rejoint le relevé des journées) ; un chrono oublié la veille est signalé et corrigé en deux heures (fin d'hier, reprise aujourd'hui). Bouton **✏️ Ajuster / Relevé jours** pour corriger les journées à la main |
+| **Chrono & Multi-jours** | Bouton **Démarrer l'intervention** : l'heure de début est horodatée. Pauses et fin d'intervention ; la durée sur site est calculée pauses déduites. **Plusieurs jours** : une pause le soir reprise le lendemain, ou **Reprendre** après « Terminer » un autre jour, ouvre automatiquement une nouvelle journée (la précédente rejoint le relevé des journées) ; un chrono oublié la veille est signalé et corrigé en deux heures (fin d'hier, reprise aujourd'hui). Bouton **✏️ Ajuster / Relevé jours** pour corriger les journées à la main ; sur **une seule journée**, *Ajuster* a aussi un champ **Pause (min)** (durée recalculée en direct), et la pause est imprimée à côté des horaires (« 08:00 - 17:00 (Pause 45 min) ») |
 | **Ajouter un évènement** | Assistant en 4 étapes : **1. nature** — 🔧 *Travail réalisé* (ce qu'on a fait) ou 🔍 *Constat* (ce qu'on a observé) — et **domaine** (mécanique / électrique / automatisme) et **machine concernée** (sélecteur dédié en intervention multi-machines) → **2. annotation** écrite ou dictée (la dictée continue pendant les pauses et ne s'arrête qu'avec le bouton « Arrêter la dictée »), avec relecture vocale → **3. photo** prise au téléphone puis **annotée au doigt** (flèche, cercle, crayon, texte, 5 couleurs) → **4. résultat** d'un travail (Terminé pour un travail prévu ; Résolu, Partiellement résolu, À surveiller pour un dépannage) ou **catégorie** d'un constat (🛑 Sécurité, ⚠️ Urgent, 🔺 Priorité haute, 🔽 Priorité basse, ℹ️ Informatif) avec la case **« Corrigé sur place »**. L'écran principal range les évènements en trois listes, *Travaux réalisés*, *Constats* et *Formations* ; le bouton **En travail / En constat** d'une carte la change de liste. L'évènement est **modifiable à tout moment** : on appuie dessus pour rouvrir l'assistant |
+| **Demande client** | 💬 Quatrième nature d'évènement (ou bouton **Nouvelle demande** de l'onglet *Demandes du client*), en 4 étapes : **1. type** — devis pièces, devis intervention, audit, formation, modification / amélioration, autre — et machine → **2. détail** écrit ou dicté et **pièces demandées** (désignation, référence, quantité) → **3. demandeur** (le contact du client est proposé), fonction, téléphone ou e-mail, **délai souhaité** (Urgent, Sous une semaine, Sous un mois, Sans urgence) → **4. photos**. Le rapport a une partie **Demandes du client** (bandeau bleu par demande, délai en couleur) et une ligne dans la synthèse ; variables d'e-mail `{{nbDemandes}}` et `{{demandes}}` |
 | **Formation des opérateurs** | 🎓 Troisième nature d'évènement (ou bouton **Nouvelle formation** de l'onglet *Formations*), en 4 étapes : **1. sujets** (un ou plusieurs, plus un sujet libre) et machine → **2. programme** (date, début, fin, formateur, points abordés cochés ou ajoutés, méthode d'évaluation, documents remis, observations dictées) → **3. participants et émargement** : nom, fonction, **Acquis / À consolider / Non acquis** et **signature au doigt** de chacun (« Faire signer à la suite », reprise des participants d'une autre session) → **4. bilan** de ce qui manque pour valider la formation, et photos. Le rapport imprime la fiche de session, le programme, la **feuille d'émargement** avec les signatures, le bilan et l'attestation ; la validation du client confirme que les opérateurs listés ont été formés |
 | **Compte rendu** | Résumé / synthèse, travaux réalisés (résumé imprimé en tête de la partie Travaux réalisés), travaux à prévoir (base du devis), note interne |
 | **Pièces de rechange** | Bouton **➕ Ajouter pièce de rechange** : référence, quantité, dénomination des pièces neuves échangées ou laissées dans le stock client. Tableau dédié sur le rapport ; la signature du client vaut pour acceptation du devis final |
@@ -183,6 +184,33 @@ application crée l'intervention pré-remplie. Il indique ensuite pour chaque pi
   une seconde intervention créée depuis la même fiche prend `-2`, `-3`…
 - Les fiches du responsable SAV (`sav3.fiche`, `sav3.fiches`) sont rangées à part des
   rapports du technicien : on peut changer de rôle sans rien perdre.
+- **Vous êtes** : à l'ouverture d'une fiche, le technicien indique qui il est parmi les
+  personnes de la fiche (le destinataire est proposé, ou celui dont le nom, l'e-mail ou le
+  téléphone correspond à *Mes informations*, même écrit « NOM Prénom ») ; les autres deviennent
+  ses collègues sur site. *Mes informations* vides : elles sont pré-remplies avec sa fiche.
+  Un technicien n'apparaît jamais comme son propre collègue dans le rapport.
+
+### Synchroniser le PC et le téléphone
+
+☰ → **Synchroniser PC ⇄ téléphone**. Un **fichier commun** (`synchro-bfr.json`) rangé dans un
+dossier que les deux appareils voient (OneDrive, iCloud Drive, Google Drive…) :
+
+- *Synchroniser* = lire le fichier, **fusionner sans doublon** (pour chaque rapport, fiche SAV,
+  fiche d'annuaire ou technicien, la version la plus récente gagne ; une suppression sur un
+  appareil se répercute sur l'autre ; les photos manquantes d'un côté sont reprises de l'autre),
+  mettre l'appareil à jour, réécrire le fichier. Après une synchro de chaque appareil, PC,
+  téléphone et fichier contiennent exactement la même chose.
+- **PC (Chrome, Edge)** : « Choisir / Créer le fichier commun » une fois, puis *Synchroniser
+  maintenant* : l'application relit et réécrit le fichier elle-même.
+- **Téléphone** : *1. Ouvrir le fichier commun*, puis *2. Enregistrer le fichier commun* au même
+  endroit en remplaçant l'ancien (iPhone : Enregistrer dans Fichiers).
+- Restent propres à chaque appareil : le rôle (technicien / responsable SAV) et l'icône. Une
+  intervention ouverte sur un appareil n'est jamais supprimée par une synchro ; le *ménage*
+  d'un téléphone ne retire les rapports que de ce téléphone (ils restent dans le fichier).
+- La liste clients importée fait partie de la synchro (case à décocher) : ranger le fichier dans
+  un dossier de confiance (OneDrive professionnel).
+- Pas de Bluetooth : une application web n'y a pas accès sur iPhone, et Windows n'envoie pas
+  de fichier à un iPhone par Bluetooth ; le dossier partagé fait le même travail, sans e-mail.
 
 ## 3. Code source et mises à jour
 
@@ -242,13 +270,15 @@ dictée, import et annuaire des clients, chrono sur plusieurs jours, formation d
 (émargement, PDF, Word, version anglaise), fiche préparée par le responsable SAV et ouverte
 par le technicien (deux téléphones, pièces laissées ou rapportées), liste des techniciens du
 responsable SAV rangée par site et N° d'intervention repris dans le rapport, cas limites des
-liens de fiche et écrans de 320 px.
+liens de fiche et écrans de 320 px, pause d'une journée unique, demandes du client (PDF, Word,
+version anglaise), technicien jamais collègue de lui-même, synchronisation PC ⇄ téléphone
+(deux appareils, suppressions, photos, synchro répétée sans effet).
 
 ```bash
 pip install playwright pypdf
 python -m playwright install --with-deps chromium
 python build.py --sans-liste
-python tests/test_appli.py      # « 14 test(s), 0 échec(s) » attendu
+python tests/test_appli.py      # « 18 test(s), 0 échec(s) » attendu
 ```
 
 La GitHub Action (`.github/workflows/pages.yml`) lance ces tests à chaque envoi sur `main`

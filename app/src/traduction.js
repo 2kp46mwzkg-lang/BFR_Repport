@@ -282,6 +282,11 @@
           });
           ajouter(f, 'autresDocuments', 'Documents remis');
         }
+        /* Demande du client : la désignation des pièces demandées (le demandeur et les
+           références ne se traduisent pas). */
+        if (ev.nature === 'demande' && ev.demande) {
+          (ev.demande.pieces || []).forEach(function (p, n) { if (p && p.denomination) ajouter(p, 'denomination', 'Pièce demandée ' + (n + 1)); });
+        }
       });
       (i.photosLibres || []).forEach(function (ph) { ajouter(ph, 'legende', 'Légende de photo'); });
       (i.pieces || []).forEach(function (p, k) {
@@ -309,6 +314,11 @@
           if (ev.formation) {
             copieEv.formation = Object.assign({}, ev.formation, {
               points: (ev.formation.points || []).map(function (pt) { return Object.assign({}, pt); })
+            });
+          }
+          if (ev.demande) {
+            copieEv.demande = Object.assign({}, ev.demande, {
+              pieces: (ev.demande.pieces || []).map(function (p) { return Object.assign({}, p); })
             });
           }
           return copieEv;

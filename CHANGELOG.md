@@ -1,3 +1,45 @@
+# Pause sur une journée, demandes du client, synchro PC ⇄ téléphone — 17/12/2026
+
+- **Pause sur une seule journée** : *Ajuster* (après « Terminer ») a maintenant un champ
+  **Pause (min)**, comme chaque journée du relevé multi-jours. La durée sur site est recalculée
+  en direct ; une pause plus longue que la journée est refusée. La pause est imprimée à côté
+  des horaires (« 08:00 - 17:00 (Pause 45 min) ») dans le PDF et le Word, rappelée sous le
+  chrono, et disponible pour l'e-mail (`{{pause}}`).
+  - Correction : une pause placée plus tard que l'heure actuelle (horaires saisis à
+    l'avance) n'était pas déduite.
+- **Nouvel évènement « Demande client »** (bouton *Nouvelle demande* ou 4e nature de
+  l'assistant) : devis pièces, devis intervention, audit, formation, modification /
+  amélioration, autre demande.
+  - détail écrit ou dicté, **pièces demandées** (désignation, référence, quantité),
+    **demandeur** (le contact du client est proposé), fonction, téléphone ou e-mail,
+    **délai souhaité** (Urgent, Sous une semaine, Sous un mois, Sans urgence), photos ;
+  - onglet *Demandes du client* sur l'écran principal ;
+  - partie **Demandes du client** dans le PDF et le Word (bandeau bleu par demande),
+    ligne dans la synthèse, variables d'e-mail `{{nbDemandes}}` et `{{demandes}}`,
+    traduite dans les 6 langues ; une demande n'est jamais comptée comme constat.
+- **Le technicien n'est plus collègue de lui-même** en ouvrant une fiche du SAV :
+  - la fiche reçue demande **« Vous êtes »** parmi ses personnes (destinataire proposé, ou
+    celui dont le nom — même écrit « NOM Prénom », accents et casse ignorés —, l'e-mail ou
+    le téléphone correspond à *Mes informations*) ; les autres deviennent les collègues ;
+  - *Mes informations* vides : pré-remplies avec la fiche de la personne choisie (et le
+    numéro du rapport prend ses initiales) ;
+  - *Mes informations* modifiées ensuite : le doublon de soi-même est retiré du rapport ;
+  - filet de sécurité dans le PDF et le Word : l'auteur n'est jamais listé parmi ses
+    collègues (rapports déjà créés compris).
+- **Synchroniser PC ⇄ téléphone** (Menu) : un fichier commun `synchro-bfr.json` rangé dans
+  OneDrive / iCloud Drive / Google Drive, sans e-mail ni serveur.
+  - fusion **sans doublon** : la version la plus récente de chaque rapport, fiche SAV, fiche
+    d'annuaire et technicien gagne ; les suppressions suivent ; les photos manquantes d'un
+    côté sont reprises de l'autre ; une même fiche du SAV ouverte sur les deux appareils ne
+    laisse qu'une intervention ;
+  - PC (Chrome, Edge) : le fichier est retrouvé et réécrit tout seul ; téléphone : ouvrir le
+    fichier, puis l'enregistrer au même endroit ;
+  - rôle et icône propres à chaque appareil ; une intervention ouverte n'est jamais supprimée
+    par une synchro ; le ménage d'un téléphone ne touche que ce téléphone ;
+  - la date de modification d'un rapport ne bouge plus quand rien n'a changé (sinon une
+    simple ouverture rendait un rapport « plus récent » à tort).
+- 4 nouveaux tests (18 en tout).
+
 # Responsable SAV : liste de techniciens par site, N° d'intervention — 29/10/2026
 
 - **Mes techniciens** (Menu du responsable SAV, ou bouton **Ma liste** dans le bloc

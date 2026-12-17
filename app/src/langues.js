@@ -604,7 +604,24 @@
     "Chef d'équipe": { en: 'Team leader', de: 'Schichtleiter', nl: 'Ploegleider', es: 'Jefe de equipo', it: 'Capo squadra', pt: 'Chefe de equipa' },
     'Régleur': { en: 'Setter', de: 'Einrichter', nl: 'Insteller', es: 'Ajustador', it: 'Attrezzista', pt: 'Afinador' },
     'Technicien de maintenance': { en: 'Maintenance technician', de: 'Instandhaltungstechniker', nl: 'Onderhoudstechnicus', es: 'Técnico de mantenimiento', it: 'Tecnico di manutenzione', pt: 'Técnico de manutenção' },
-    'Responsable de production': { en: 'Production manager', de: 'Produktionsleiter', nl: 'Productieverantwoordelijke', es: 'Responsable de producción', it: 'Responsabile di produzione', pt: 'Responsável de produção' }
+    'Responsable de production': { en: 'Production manager', de: 'Produktionsleiter', nl: 'Productieverantwoordelijke', es: 'Responsable de producción', it: 'Responsabile di produzione', pt: 'Responsável de produção' },
+    // demandes du client
+    'Demande client': { en: 'Customer request', de: 'Kundenanfrage', nl: 'Klantvraag', es: 'Solicitud del cliente', it: 'Richiesta del cliente', pt: 'Pedido do cliente' },
+    'Demandes du client': { en: 'Customer requests', de: 'Kundenanfragen', nl: 'Vragen van de klant', es: 'Solicitudes del cliente', it: 'Richieste del cliente', pt: 'Pedidos do cliente' },
+    'demande': { en: 'request', de: 'Anfrage', nl: 'vraag', es: 'solicitud', it: 'richiesta', pt: 'pedido' },
+    'demandes': { en: 'requests', de: 'Anfragen', nl: 'vragen', es: 'solicitudes', it: 'richieste', pt: 'pedidos' },
+    'Demandé par': { en: 'Requested by', de: 'Angefragt von', nl: 'Gevraagd door', es: 'Solicitado por', it: 'Richiesto da', pt: 'Pedido por' },
+    'Pièces demandées': { en: 'Parts requested', de: 'Angefragte Teile', nl: 'Gevraagde onderdelen', es: 'Piezas solicitadas', it: 'Ricambi richiesti', pt: 'Peças pedidas' },
+    'réf.': { en: 'ref.', de: 'Ref.', nl: 'ref.', es: 'ref.', it: 'rif.', pt: 'ref.' },
+    'Devis pièces': { en: 'Parts quotation', de: 'Angebot Ersatzteile', nl: 'Offerte onderdelen', es: 'Presupuesto de piezas', it: 'Preventivo ricambi', pt: 'Orçamento de peças' },
+    'Devis intervention': { en: 'Service quotation', de: 'Angebot Serviceeinsatz', nl: 'Offerte interventie', es: 'Presupuesto de intervención', it: 'Preventivo intervento', pt: 'Orçamento de intervenção' },
+    'Audit': { en: 'Audit', de: 'Audit', nl: 'Audit', es: 'Auditoría', it: 'Audit', pt: 'Auditoria' },
+    'Modification / amélioration': { en: 'Modification / improvement', de: 'Änderung / Verbesserung', nl: 'Wijziging / verbetering', es: 'Modificación / mejora', it: 'Modifica / miglioramento', pt: 'Modificação / melhoria' },
+    'Autre demande': { en: 'Other request', de: 'Sonstige Anfrage', nl: 'Andere vraag', es: 'Otra solicitud', it: 'Altra richiesta', pt: 'Outro pedido' },
+    'Délai souhaité : Urgent': { en: 'Requested lead time: urgent', de: 'Gewünschte Frist: dringend', nl: 'Gewenste termijn: dringend', es: 'Plazo deseado: urgente', it: 'Tempi richiesti: urgente', pt: 'Prazo pretendido: urgente' },
+    'Délai souhaité : Sous une semaine': { en: 'Requested lead time: within a week', de: 'Gewünschte Frist: innerhalb einer Woche', nl: 'Gewenste termijn: binnen een week', es: 'Plazo deseado: en una semana', it: 'Tempi richiesti: entro una settimana', pt: 'Prazo pretendido: numa semana' },
+    'Délai souhaité : Sous un mois': { en: 'Requested lead time: within a month', de: 'Gewünschte Frist: innerhalb eines Monats', nl: 'Gewenste termijn: binnen een maand', es: 'Plazo deseado: en un mes', it: 'Tempi richiesti: entro un mese', pt: 'Prazo pretendido: num mês' },
+    'Délai souhaité : Sans urgence': { en: 'Requested lead time: not urgent', de: 'Gewünschte Frist: nicht dringend', nl: 'Gewenste termijn: niet dringend', es: 'Plazo deseado: sin urgencia', it: 'Tempi richiesti: non urgente', pt: 'Prazo pretendido: sem urgência' }
   };
 
   /* --- Libellés qui peuvent être traduits en début de chaîne ------------ */

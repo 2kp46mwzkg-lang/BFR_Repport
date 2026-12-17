@@ -2403,7 +2403,7 @@ ul.liste li { margin-bottom: 6px; }
    ========================================================================= */
 :root { --fm: #6d28d9; --fm-fond: #ede9fe; --fm-clair: #f5f3ff; }
 
-.nature.formation { grid-column: 1 / -1; min-height: 60px; }
+.nature.formation { min-height: 60px; }
 .nature.formation.on { border-color: var(--fm); background: var(--fm-fond); color: #4c1d95; }
 .nature.formation.on .ico { background: var(--fm); color: #fff; }
 .assistant.mode-formation .assistant-progres .pas.actif,
@@ -2731,7 +2731,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
    PETITS ÉCRANS (320–360 px) : rien ne dépasse de l'écran
    ========================================================================= */
 .ev-groupe-titre { flex-wrap: wrap; row-gap: 6px; }
-.btn-ev-pill.ajout-formation { white-space: normal; text-align: left; max-width: 100%; }
+.btn-ev-pill.ajout-formation, .btn-ev-pill.ajout-demande { white-space: normal; text-align: left; max-width: 100%; }
 .ev-actions-pied { flex-wrap: wrap; justify-content: flex-end; }
 .ev-pied { row-gap: 6px; }
 /* barre de l'assistant : « Supprimer » réduit à son icône sur les petits écrans */
@@ -2820,6 +2820,87 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
 .tech-site-pill {
   display: inline-block; font-size: 11px; font-weight: 600; line-height: 1.5;
   color: #0369a1; background: #e0f2fe; border-radius: 999px; padding: 0 7px; margin-left: 4px; vertical-align: 1px;
+}
+
+
+/* =========================================================================
+   DEMANDES DU CLIENT (bleu) : assistant, liste de l'écran principal
+   ========================================================================= */
+:root { --dm: #0369a1; --dm-fond: #e0f2fe; --dm-clair: #f0f9ff; }
+.nature.demande { min-height: 60px; }
+.nature.demande.on { border-color: var(--dm); background: var(--dm-fond); color: #0c4a6e; }
+.nature.demande.on .ico { background: var(--dm); color: #fff; }
+.assistant.mode-demande .assistant-progres .pas.actif,
+.assistant.mode-demande .assistant-progres .pas.fait { background: var(--dm); }
+
+.dm-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.dm-type {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  min-height: 58px; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1.5px solid var(--bfr-border); background: #fff; color: var(--bfr-text); cursor: pointer; font: inherit;
+}
+.dm-type strong { font-size: 14px; }
+.dm-type small { font-size: 11.5px; color: var(--bfr-text-muted); line-height: 1.3; }
+.dm-type.on { border-color: var(--dm); background: var(--dm-fond); color: #0c4a6e; box-shadow: 0 0 0 1px var(--dm) inset; }
+@media (max-width: 340px) { .dm-types { grid-template-columns: 1fr; } }
+
+.dm-pieces { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.dm-piece {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--bfr-border); border-radius: var(--radius-sm); background: #fff;
+}
+.dm-piece .dm-qte { width: 62px; flex: 0 0 62px; text-align: center; padding: 6px 4px; }
+.dm-piece-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.dm-piece-txt small { color: var(--bfr-text-muted); font-size: 12px; }
+.dm-rm {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #fecaca;
+  background: #fef2f2; color: #b91c1c; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.dm-ajout { padding: 10px; border: 1px dashed var(--dm); border-radius: var(--radius-sm); background: var(--dm-clair); }
+.dm-ajout .field { margin-bottom: 8px; }
+
+.ev-groupe-titre.demandes { color: var(--dm); }
+.ev-groupe-titre.demandes .compte { background: var(--dm-fond); }
+.btn-ev-pill.ajout-demande {
+  margin-left: auto; background: var(--dm-clair); color: var(--dm);
+  border-color: rgba(3, 105, 161, 0.35); text-transform: none; letter-spacing: 0;
+}
+.ev-carte.demande .ev-dom { color: #0c4a6e; }
+.dm-carte-pieces { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; }
+.dm-carte-pieces small { color: var(--bfr-text-muted); }
+.ev-vide-ajouts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.ev-vide .ev-vide-ajouts .btn-ev-pill { margin: 0; }
+
+/* Fiche reçue : « Vous êtes » */
+.fiche-moi .fm-puces { margin-bottom: 4px; }
+
+/* =========================================================================
+   SYNCHRONISATION PC ⇄ TÉLÉPHONE
+   ========================================================================= */
+.sync-etat {
+  margin: 4px 0 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--bfr-primary-light, #e6f8fe); color: var(--bfr-secondary); font-size: 13.5px; font-weight: 600;
+}
+.sync-fichier { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13.5px; overflow-wrap: anywhere; }
+.sync-resultat {
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid #86efac; background: #f0fdf4; color: #14532d; font-size: 13.5px;
+}
+.sync-resultat p { margin: 0 0 4px; }
+.sync-resultat p:last-child { margin-bottom: 0; }
+.sync-resultat.erreur { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
+.sync-aide { margin-top: 12px; font-size: 13.5px; }
+.sync-aide summary { cursor: pointer; font-weight: 700; color: var(--bfr-secondary); padding: 6px 0; }
+
+/* Quatre natures d'évènement en 2 × 2 : les colonnes ne s'élargissent jamais au-delà de l'écran */
+.natures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.nature { min-width: 0; }
+.nature .lib { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+@media (max-width: 360px) {
+  .natures { gap: 8px; }
+  .nature { padding: 8px; gap: 7px; font-size: 14px; min-height: 60px; }
+  .nature .ico { flex-basis: 30px; height: 30px; }
+  .nature .lib small { font-size: 11px; }
 }
 </style>
 </head>
@@ -3467,7 +3548,24 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     "Chef d'équipe": { en: 'Team leader', de: 'Schichtleiter', nl: 'Ploegleider', es: 'Jefe de equipo', it: 'Capo squadra', pt: 'Chefe de equipa' },
     'Régleur': { en: 'Setter', de: 'Einrichter', nl: 'Insteller', es: 'Ajustador', it: 'Attrezzista', pt: 'Afinador' },
     'Technicien de maintenance': { en: 'Maintenance technician', de: 'Instandhaltungstechniker', nl: 'Onderhoudstechnicus', es: 'Técnico de mantenimiento', it: 'Tecnico di manutenzione', pt: 'Técnico de manutenção' },
-    'Responsable de production': { en: 'Production manager', de: 'Produktionsleiter', nl: 'Productieverantwoordelijke', es: 'Responsable de producción', it: 'Responsabile di produzione', pt: 'Responsável de produção' }
+    'Responsable de production': { en: 'Production manager', de: 'Produktionsleiter', nl: 'Productieverantwoordelijke', es: 'Responsable de producción', it: 'Responsabile di produzione', pt: 'Responsável de produção' },
+    // demandes du client
+    'Demande client': { en: 'Customer request', de: 'Kundenanfrage', nl: 'Klantvraag', es: 'Solicitud del cliente', it: 'Richiesta del cliente', pt: 'Pedido do cliente' },
+    'Demandes du client': { en: 'Customer requests', de: 'Kundenanfragen', nl: 'Vragen van de klant', es: 'Solicitudes del cliente', it: 'Richieste del cliente', pt: 'Pedidos do cliente' },
+    'demande': { en: 'request', de: 'Anfrage', nl: 'vraag', es: 'solicitud', it: 'richiesta', pt: 'pedido' },
+    'demandes': { en: 'requests', de: 'Anfragen', nl: 'vragen', es: 'solicitudes', it: 'richieste', pt: 'pedidos' },
+    'Demandé par': { en: 'Requested by', de: 'Angefragt von', nl: 'Gevraagd door', es: 'Solicitado por', it: 'Richiesto da', pt: 'Pedido por' },
+    'Pièces demandées': { en: 'Parts requested', de: 'Angefragte Teile', nl: 'Gevraagde onderdelen', es: 'Piezas solicitadas', it: 'Ricambi richiesti', pt: 'Peças pedidas' },
+    'réf.': { en: 'ref.', de: 'Ref.', nl: 'ref.', es: 'ref.', it: 'rif.', pt: 'ref.' },
+    'Devis pièces': { en: 'Parts quotation', de: 'Angebot Ersatzteile', nl: 'Offerte onderdelen', es: 'Presupuesto de piezas', it: 'Preventivo ricambi', pt: 'Orçamento de peças' },
+    'Devis intervention': { en: 'Service quotation', de: 'Angebot Serviceeinsatz', nl: 'Offerte interventie', es: 'Presupuesto de intervención', it: 'Preventivo intervento', pt: 'Orçamento de intervenção' },
+    'Audit': { en: 'Audit', de: 'Audit', nl: 'Audit', es: 'Auditoría', it: 'Audit', pt: 'Auditoria' },
+    'Modification / amélioration': { en: 'Modification / improvement', de: 'Änderung / Verbesserung', nl: 'Wijziging / verbetering', es: 'Modificación / mejora', it: 'Modifica / miglioramento', pt: 'Modificação / melhoria' },
+    'Autre demande': { en: 'Other request', de: 'Sonstige Anfrage', nl: 'Andere vraag', es: 'Otra solicitud', it: 'Altra richiesta', pt: 'Outro pedido' },
+    'Délai souhaité : Urgent': { en: 'Requested lead time: urgent', de: 'Gewünschte Frist: dringend', nl: 'Gewenste termijn: dringend', es: 'Plazo deseado: urgente', it: 'Tempi richiesti: urgente', pt: 'Prazo pretendido: urgente' },
+    'Délai souhaité : Sous une semaine': { en: 'Requested lead time: within a week', de: 'Gewünschte Frist: innerhalb einer Woche', nl: 'Gewenste termijn: binnen een week', es: 'Plazo deseado: en una semana', it: 'Tempi richiesti: entro una settimana', pt: 'Prazo pretendido: numa semana' },
+    'Délai souhaité : Sous un mois': { en: 'Requested lead time: within a month', de: 'Gewünschte Frist: innerhalb eines Monats', nl: 'Gewenste termijn: binnen een maand', es: 'Plazo deseado: en un mes', it: 'Tempi richiesti: entro un mese', pt: 'Prazo pretendido: num mês' },
+    'Délai souhaité : Sans urgence': { en: 'Requested lead time: not urgent', de: 'Gewünschte Frist: nicht dringend', nl: 'Gewenste termijn: niet dringend', es: 'Plazo deseado: sin urgencia', it: 'Tempi richiesti: non urgente', pt: 'Prazo pretendido: sem urgência' }
   };
 
   /* --- Libellés qui peuvent être traduits en début de chaîne ------------ */
@@ -5221,6 +5319,11 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
           });
           ajouter(f, 'autresDocuments', 'Documents remis');
         }
+        /* Demande du client : la désignation des pièces demandées (le demandeur et les
+           références ne se traduisent pas). */
+        if (ev.nature === 'demande' && ev.demande) {
+          (ev.demande.pieces || []).forEach(function (p, n) { if (p && p.denomination) ajouter(p, 'denomination', 'Pièce demandée ' + (n + 1)); });
+        }
       });
       (i.photosLibres || []).forEach(function (ph) { ajouter(ph, 'legende', 'Légende de photo'); });
       (i.pieces || []).forEach(function (p, k) {
@@ -5248,6 +5351,11 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
           if (ev.formation) {
             copieEv.formation = Object.assign({}, ev.formation, {
               points: (ev.formation.points || []).map(function (pt) { return Object.assign({}, pt); })
+            });
+          }
+          if (ev.demande) {
+            copieEv.demande = Object.assign({}, ev.demande, {
+              pieces: (ev.demande.pieces || []).map(function (p) { return Object.assign({}, p); })
             });
           }
           return copieEv;
@@ -6586,9 +6694,44 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     return { id: id, serie: serie, designation: nom, libelle: libelle, court: court };
   }
 
+  /* ---------- Même personne ? ----------
+     « René TISSOT », « TISSOT René », « rene tissot » : même nom (accents, casse,
+     ordre des mots et ponctuation ignorés). Même e-mail, ou même numéro de téléphone
+     (9 derniers chiffres) : même personne aussi. */
+  function cleNomPersonne(n) {
+    return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
+  }
+  function memePersonne(a, b) {
+    a = a || {}; b = b || {};
+    const ka = cleNomPersonne(a.nom), kb = cleNomPersonne(b.nom);
+    if (ka && kb && ka === kb) return true;
+    const ea = String(a.email || '').trim().toLowerCase(), eb = String(b.email || '').trim().toLowerCase();
+    if (ea && eb && ea === eb) return true;
+    const ta = String(a.tel || '').replace(/\D/g, '').slice(-9), tb = String(b.tel || '').replace(/\D/g, '').slice(-9);
+    return ta.length === 9 && ta === tb;
+  }
+  /* Collègues du rapport : les techniciens non principaux, jamais l'auteur lui-même
+     (une fiche du SAV ouverte par son destinataire le mettait en collègue de lui-même). */
+  function collegues(i, s) {
+    const liste = (i && Array.isArray(i.techniciens)) ? i.techniciens : [];
+    const t = (s && s.technicien) || {};
+    const moi = { nom: nomTechnicien(i, s), email: t.email, tel: t.tel };
+    const principal = liste.find(x => x && x.principal);
+    const vus = new Set();
+    return liste.filter(x => {
+      if (!x || x.principal || !valeur(x.nom) || memePersonne(x, moi) || (principal && memePersonne(x, principal))) return false;
+      const k = cleNomPersonne(x.nom);
+      if (vus.has(k)) return false;
+      vus.add(k);
+      return true;
+    });
+  }
+
   function listeTechniciens(i, s) {
     if (i && Array.isArray(i.techniciens) && i.techniciens.length > 0) {
-      const valides = i.techniciens.filter(t => t && valeur(t.nom));
+      const principal = i.techniciens.filter(t => t && t.principal && valeur(t.nom));
+      const valides = principal.concat(collegues(i, s));
       if (valides.length > 0) return valides;
     }
     const nom = nomTechnicien(i, s);
@@ -6600,12 +6743,14 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   function dureeMs(chrono, maintenant) {
     if (!chrono || !chrono.debut) return 0;
     const ref = maintenant || Date.now();
+    const deb = new Date(chrono.debut).getTime();
     const fin = chrono.fin ? new Date(chrono.fin).getTime() : ref;
-    let total = Math.max(0, fin - new Date(chrono.debut).getTime());
+    let total = Math.max(0, fin - deb);
+    // une pause ne compte que pendant la présence sur site (début → fin, ou maintenant)
     (chrono.pauses || []).forEach(function (p) {
-      const debutP = new Date(p.d).getTime();
-      const finP = p.f ? new Date(p.f).getTime() : ref;
-      total -= Math.max(0, Math.min(finP, ref) - debutP);
+      const debutP = Math.max(new Date(p.d).getTime(), deb);
+      const finP = Math.min(p.f ? new Date(p.f).getTime() : ref, fin);
+      total -= Math.max(0, finP - debutP);
     });
     // pause en cours : le temps ne court pas
     if (chrono.enPause && chrono.debutPause && !chrono.fin) {
@@ -6674,6 +6819,15 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     return dureeMs(i.chrono, maintenant);
   }
 
+  /* Pause d'une journée unique, à la suite des horaires : « 08:00 - 17:00 (Pause 1 h 00) ». */
+  function pauseMinutesJour(i) {
+    const c = i && i.chrono;
+    return (c && c.debut && !i.multiJours) ? jourDepuisChrono(c, c.fin || null).pauseMinutes : 0;
+  }
+  function textePause(i, moteur) {
+    const pm = pauseMinutesJour(i);
+    return pm ? ' (' + (moteur && moteur.L ? moteur.L('Pause') : 'Pause') + ' ' + formatDuree(pm * 60000) + ')' : '';
+  }
   function formatDuree(ms) {
     const min = Math.round(ms / 60000);
     if (!min) return '';
@@ -6924,6 +7078,10 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   /* Ligne de conclusion sous le texte d'un évènement : résultat d'un travail,
      ou « corrigé sur place » pour un constat. */
   function mentionEvenement(ev) {
+    if (estDemande(ev)) {
+      const dl = delaiDemande(ev);
+      return dl ? { texte: 'Délai souhaité : ' + dl.libelle, couleur: dl.couleur } : null;
+    }
     if (estTravail(ev)) {
       const r = RESULTATS[ev.resultat];
       return r ? { texte: 'Résultat : ' + r.libelle, couleur: r.couleur } : null;
@@ -6941,7 +7099,61 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   const COULEUR_FORMATION = '#6d28d9';
   const FOND_FORMATION = '#ede9fe';
   function estFormation(ev) { return !!ev && ev.nature === 'formation'; }
-  function estConstat(ev) { return !!ev && !estTravail(ev) && !estFormation(ev); }
+  function estConstat(ev) { return !!ev && !estTravail(ev) && !estFormation(ev) && !estDemande(ev); }
+
+  /* ===================== Demandes du client ===========================
+     Quatrième nature d'évènement : ce que le client demande pendant
+     l'intervention et qui appelle une suite (devis de pièces, devis
+     d'intervention, audit, formation, modification…), avec le demandeur,
+     le délai souhaité et, pour un devis de pièces, la liste des pièces. */
+  const COULEUR_DEMANDE = '#0369a1';
+  const TYPES_DEMANDE = [
+    { id: 'devis-pieces', libelle: 'Devis pièces', note: 'pièces de rechange, kit d\'usure' },
+    { id: 'devis-intervention', libelle: 'Devis intervention', note: 'réparation, révision, prestation' },
+    { id: 'audit', libelle: 'Audit', note: 'expertise, diagnostic de ligne' },
+    { id: 'formation', libelle: 'Formation', note: 'opérateurs, maintenance' },
+    { id: 'amelioration', libelle: 'Modification / amélioration', note: 'option, évolution, nouveau format' },
+    { id: 'autre', libelle: 'Autre demande', note: '' }
+  ];
+  const DELAIS_DEMANDE = [
+    { id: 'urgent', libelle: 'Urgent', couleur: '#b91c1c' },
+    { id: 'semaine', libelle: 'Sous une semaine', couleur: '#c2410c' },
+    { id: 'mois', libelle: 'Sous un mois', couleur: '#0369a1' },
+    { id: 'sans', libelle: 'Sans urgence', couleur: '#475569' }
+  ];
+  function estDemande(ev) { return !!ev && ev.nature === 'demande'; }
+  function demandeDe(ev) {
+    const d = (ev && ev.demande) || {};
+    return {
+      type: valeur(d.type), demandeur: valeur(d.demandeur), fonction: valeur(d.fonction), contact: valeur(d.contact),
+      delai: valeur(d.delai),
+      pieces: (Array.isArray(d.pieces) ? d.pieces : []).filter(x => x && (valeur(x.denomination) || valeur(x.reference)))
+    };
+  }
+  function typeDemande(ev) {
+    return TYPES_DEMANDE.find(t => t.id === demandeDe(ev).type) || { id: '', libelle: 'Demande client' };
+  }
+  function delaiDemande(ev) { return DELAIS_DEMANDE.find(t => t.id === demandeDe(ev).delai) || null; }
+  /* Texte imprimé d'une demande : demandeur, texte, pièces demandées (libellés traduits par L). */
+  function texteDemande(ev, L) {
+    L = L || (t => t);
+    const d = demandeDe(ev), lignes = [];
+    if (d.demandeur) lignes.push(L('Demandé par') + ' : ' + d.demandeur + (d.fonction ? ' (' + d.fonction + ')' : '') + (d.contact ? ' — ' + d.contact : ''));
+    if (valeur(ev && ev.texte)) lignes.push(valeur(ev.texte));
+    if (d.pieces.length) {
+      lignes.push(L('Pièces demandées') + ' :');
+      d.pieces.forEach(x => lignes.push('•  ' + (parseInt(x.quantite, 10) || 1) + ' × ' + (valeur(x.denomination) || '—') +
+        (valeur(x.reference) ? ' — ' + L('réf.') + ' ' + valeur(x.reference) : '')));
+    }
+    return lignes.join('\n');
+  }
+  /* « 2 — Devis pièces, Audit » */
+  function texteDemandes(evs, L) {
+    L = L || (t => t);
+    const types = [];
+    evs.forEach(ev => { const t = L(typeDemande(ev).libelle); if (types.indexOf(t) < 0) types.push(t); });
+    return evs.length + (types.length ? ' — ' + types.join(', ') : '');
+  }
   const INTITULES_FORMATION = ['Conduite de la machine', 'Changement de format', 'Nettoyage et hygiène',
     'Maintenance de premier niveau', 'Sécurité de la machine', 'Prise en main après mise en service'];
   const POINTS_FORMATION = [
@@ -7065,9 +7277,15 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
   /* Évènement réellement saisi (les évènements créés puis abandonnés sont ignorés). */
   function evRenseigne(e) {
     if (!e) return false;
+    if (estDemande(e)) { const d = demandeDe(e); return !!(d.type || valeur(e.texte) || d.pieces.length); }
     if (e.domaine || valeur(e.texte)) return true;
     const f = e.formation || {};
     return estFormation(e) && (!!titreFormation(f) || (f.participants || []).some(p => p && valeur(p.nom).trim()));
+  }
+  function demandesDe(intervention) {
+    return ((intervention && intervention.evenements) || [])
+      .filter(e => estDemande(e) && evRenseigne(e))
+      .sort((a, b) => new Date(a.heure || 0) - new Date(b.heure || 0));
   }
   function formationsDe(intervention) {
     return ((intervention && intervention.evenements) || [])
@@ -7105,6 +7323,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     const travaux = evs.filter(estTravail);
     const constats = evs.filter(estConstat);
     const formations = evs.filter(estFormation);
+    const demandes = evs.filter(estDemande);
     const parCategorie = {}, parDomaine = {};
     (reglages.categories || []).forEach(c => { parCategorie[c.id] = 0; });
     (reglages.domaines || []).forEach(d => { parDomaine[d.id] = 0; });
@@ -7112,7 +7331,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     constats.forEach(function (e) {
       parCategorie[e.categorie || 'INFO'] = (parCategorie[e.categorie || 'INFO'] || 0) + 1;
     });
-    evs.forEach(function (e) { if (e.domaine && !estFormation(e)) parDomaine[e.domaine] = (parDomaine[e.domaine] || 0) + 1; });
+    evs.forEach(function (e) { if (e.domaine && !estFormation(e) && !estDemande(e)) parDomaine[e.domaine] = (parDomaine[e.domaine] || 0) + 1; });
     const duree = dureeTotale(intervention);
     const nbPhotos = evs.reduce(function (a, e) { return a + (e.photos || []).length; }, 0) +
       (intervention.photosLibres || []).length;
@@ -7122,7 +7341,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     return {
       domaines: domaines, categories: categories, evenements: evs, parCategorie: parCategorie,
       travaux: travaux, constats: constats, corriges: constats.filter(e => e.corrige).length,
-      formations: formations, bilansFormation: bilans,
+      formations: formations, bilansFormation: bilans, demandes: demandes,
       formes: { n: somme('n'), acquis: somme('acquis'), consolider: somme('consolider'), non: somme('non'), signes: somme('signes'),
         // une même personne à deux sessions n'est comptée qu'une fois parmi les « opérateurs formés »
         distincts: new Set([].concat.apply([], bilans.map(b => b.participants.map(p => valeur(p.nom).trim().toLowerCase())))).size },
@@ -7155,12 +7374,18 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     const type = (i && i.typeIntervention) || ((i && (i.evenements || []).some(estTravail)) ? 'mixte' : '');
     const sectionFormation = base.filter(x => x && x.type === 'formation')[0] ||
       { id: 'formation', type: 'formation', titre: '0. Formation des opérateurs' };
+    const sectionDemandes = base.filter(x => x && x.type === 'demandes')[0] ||
+      { id: 'demandes', type: 'demandes', titre: '0. Demandes du client' };
     if (!type) {
-      /* Canevas des réglages : la partie Formation est ajoutée (avant les travaux
-         à prévoir, les pièces, les photos et la validation) s'il y a une formation. */
-      if (!formationsDe(i).length || base.some(x => x && x.type === 'formation')) return base;
+      /* Canevas des réglages : les parties Formation et Demandes du client sont
+         ajoutées (avant les travaux à prévoir, les pièces, les photos et la validation)
+         quand le rapport en contient. */
+      const ajouts = [];
+      if (formationsDe(i).length && !base.some(x => x && x.type === 'formation')) ajouts.push(sectionFormation);
+      if (demandesDe(i).length && !base.some(x => x && x.type === 'demandes')) ajouts.push(sectionDemandes);
+      if (!ajouts.length) return base;
       const k = base.findIndex(x => x && (x.id === 'prevoir' || ['pieces', 'photos', 'signature'].indexOf(x.type) >= 0));
-      return k < 0 ? base.concat([sectionFormation]) : base.slice(0, k).concat([sectionFormation], base.slice(k));
+      return k < 0 ? base.concat(ajouts) : base.slice(0, k).concat(ajouts, base.slice(k));
     }
     const d = {};
     canevasDefaut().sections.forEach(x => { d[x.id] = x; });
@@ -7173,16 +7398,16 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         // tous les constats dans une seule partie, les plus prioritaires d'abord
         { id: 'constats', type: 'evenements', titre: '0. Points relevés', parPriorite: true,
           categories: ['SECURITE', 'URGENT', 'HAUTE', 'BASSE', 'INFO'].concat(((s && s.categories) || []).map(c => c.id)) },
-        sectionFormation]
+        sectionFormation, sectionDemandes]
         .concat(fin);
     }
     if (type === 'audit') {
-      return [d.synthese, d.secu, d.haute, d.basse, d.info, travaux, sectionFormation].concat(fin);
+      return [d.synthese, d.secu, d.haute, d.basse, d.info, travaux, sectionFormation, sectionDemandes].concat(fin);
     }
     return [d.synthese, travaux,
       avec(d.secu, '0. Constats — Sécurité et urgences'), avec(d.haute, '0. Constats — Priorité haute'),
       avec(d.basse, '0. Constats — Priorité basse'), avec(d.info, '0. Constats — Informations complémentaires'),
-      sectionFormation]
+      sectionFormation, sectionDemandes]
       .concat(fin);
   }
 
@@ -7285,9 +7510,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         p.text(Pdf.trunc(String(l), self.CW, 10.5), self.M, yt, { size: 10.5, color: self.C.texte });
         yt += 15;
       });
-      const colleguesP1 = (Array.isArray(i.techniciens) && i.techniciens.length > 1)
-        ? i.techniciens.filter(x => x && !x.principal && valeur(x.nom))
-        : [];
+      const colleguesP1 = collegues(i, s);
       if (colleguesP1.length > 0) {
         yt += 6;
         p.text(Pdf.trunc(this.L('Accompagné de') + ' : ' + colleguesP1.map(c => c.nom + (c.fonction ? ' (' + self.L(c.fonction) + ')' : '')).join(', '), self.CW, 10),
@@ -7512,10 +7735,10 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     /** Bandeau coloré d'un évènement : [n° k/n] domaine — [machine] · heure · CATÉGORIE. */
     bandeauEvenement(ev, numero) {
       const { domaines, categories } = this.etat;
-      const cat = estTravail(ev)
-        ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
+      const cat = estDemande(ev) ? { libelle: typeDemande(ev).libelle, couleur: COULEUR_DEMANDE }
+        : estTravail(ev) ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
         : (categories[ev.categorie || 'INFO'] || { libelle: 'Informatif', couleur: '#475569' });
-      const dom = domaines[ev.domaine] || { libelle: '—', icone: '' };
+      const dom = estDemande(ev) ? { libelle: 'Demande client', icone: '' } : (domaines[ev.domaine] || { libelle: '—', icone: '' });
       const p = this.pdf, C = this.C;
       const couleur = hexRgb(cat.couleur);
       const fond = hexClair(cat.couleur, 0.9);
@@ -7844,6 +8067,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       lignes.push(['Points de sécurité / urgence', String(e.securite)]);
       if (e.corriges) lignes.push(['Constats corrigés sur place', String(e.corriges)]);
       if (e.formations.length) lignes.push(['Formation des opérateurs', this.texteFormes()]);
+      if (e.demandes.length) lignes.push(['Demandes du client', texteDemandes(e.demandes, t => this.L(t))]);
       if (travauxTermines(i)) lignes.push(['Travaux terminés', travauxTermines(i)]);
       this.kv(lignes.map(function (l) { return [l[0], l[1], true]; }));
 
@@ -8144,11 +8368,9 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         }
       }, this);
 
-      const collegues = (Array.isArray(i.techniciens) && i.techniciens.length > 1)
-        ? i.techniciens.filter(t => t && !t.principal && valeur(t.nom))
-        : [];
-      if (collegues.length > 0) {
-        const txtCol = this.L('Accompagné de') + ' : ' + collegues.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ');
+      const colleguesSig = collegues(i, s);
+      if (colleguesSig.length > 0) {
+        const txtCol = this.L('Accompagné de') + ' : ' + colleguesSig.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ');
         p.text(Pdf.trunc(txtCol, this.CW - 14, 8.6, false), this.M + 4, y + hBloc + 8, { size: 8.6, color: C.gris });
         p.y = y + hBloc + 20;
       } else {
@@ -8221,7 +8443,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         kvLignes.push(['Horaires sur site', i.jours.length + ' ' + this.L(i.jours.length > 1 ? 'Journées d\'intervention' : 'Journée')]);
       } else {
         kvLignes.push(['Date d\'intervention', frDate(i.date)]);
-        kvLignes.push(['Horaires sur site', [heureFr(i.chrono && i.chrono.debut) || '—', heureFr(i.chrono && i.chrono.fin) || 'en cours'].join(' - ')]);
+        kvLignes.push(['Horaires sur site', [heureFr(i.chrono && i.chrono.debut) || '—', heureFr(i.chrono && i.chrono.fin) || 'en cours'].join(' - ') + textePause(i, this)]);
       }
 
       kvLignes.push(['Durée sur site', formatDuree(this.etat.duree) ? formatDuree(this.etat.duree) + ' (' + dureeDecimale(this.etat.duree) + ' h)' : '—']);
@@ -8266,9 +8488,11 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
           this.titre(num(section, 'Synthèse'));
           await this.blocSynthese();
           dernierTypeEtaitEvenement = false;
-        } else if (section.type === 'evenements' || section.type === 'travaux') {
-          const sectionTravaux = section.type === 'travaux';
-          const evs = sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
+        } else if (section.type === 'evenements' || section.type === 'travaux' || section.type === 'demandes') {
+          const sectionTravaux = section.type === 'travaux', sectionDemandes = section.type === 'demandes';
+          // une demande s'imprime comme un évènement : son texte réunit demandeur, détail et pièces
+          const evs = sectionDemandes ? demandesDe(i).map(ev => Object.assign({}, ev, { texte: texteDemande(ev, t => this.L(t)) }))
+            : sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
           // section « Travaux réalisés » : le résumé écrit (champ Travaux réalisés) en tête
           const resume = sectionTravaux ? valeur(i.actions) : '';
           if (!evs.length && !resume) continue;
@@ -8279,7 +8503,8 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
             dernierTypeEtaitEvenement = false;
             continue;
           }
-          const motNombre = sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
+          const motNombre = sectionDemandes ? (evs.length > 1 ? 'demandes' : 'demande')
+            : sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
           if (miseEnPageCompacte(this.s)) {
             const titreSection = num(section, 'Évènements');
             const dispos = evs.map(ev => this.dispositionEvenement(ev));
@@ -8445,8 +8670,9 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     /* En-tête d'un évènement : n°, domaine, machine, [TRAVAIL RÉALISÉ] ou
        [PRIORITÉ], heure. */
     morceauxEvenement(ev, numero) {
-      const dom = this.etat.domaines[ev.domaine] || { libelle: '—' };
-      const b = estTravail(ev) ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
+      const dom = estDemande(ev) ? { libelle: 'Demande client' } : (this.etat.domaines[ev.domaine] || { libelle: '—' });
+      const b = estDemande(ev) ? { libelle: typeDemande(ev).libelle, couleur: COULEUR_DEMANDE }
+        : estTravail(ev) ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
         : (this.etat.categories[ev.categorie || 'INFO'] || { libelle: 'Informatif', couleur: '#475569' });
       const morc = [];
       if (numero) morc.push({ t: numero + '   ', font: 'Poppins', gras: true, taille: 10.5, couleur: '94A3B8' });
@@ -8578,9 +8804,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       [(s.technicien || {}).fonction, (s.technicien || {}).email, (s.technicien || {}).tel ? 'Tél. ' + s.technicien.tel : '']
         .filter(Boolean).forEach(function (l) { d.para(l, { taille: 10.5, couleur: '58595B', apres: 0 }); });
 
-      const colleguesP1Word = (Array.isArray(i.techniciens) && i.techniciens.length > 1)
-        ? i.techniciens.filter(x => x && !x.principal && valeur(x.nom))
-        : [];
+      const colleguesP1Word = collegues(i, s);
       if (colleguesP1Word.length > 0) {
         d.para([{ t: this.L('Accompagné de') + ' : ', gras: true, font: 'Poppins' }, { t: colleguesP1Word.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ') }],
           { taille: 10, couleur: '58595B', avant: 20, apres: 20 });
@@ -8614,7 +8838,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         ? techniciensWord.map(t => t.nom + (t.fonction ? ' (' + this.L(t.fonction) + ')' : '')).join(' · ')
         : (nomTechnicien(i, s) || '—');
 
-      let horLabelWord = (heureFr(i.chrono && i.chrono.debut) || '—') + ' - ' + (heureFr(i.chrono && i.chrono.fin) || 'en cours');
+      let horLabelWord = (heureFr(i.chrono && i.chrono.debut) || '—') + ' - ' + (heureFr(i.chrono && i.chrono.fin) || 'en cours') + textePause(i, this);
       if (i.multiJours && Array.isArray(i.jours) && i.jours.length > 0) {
         horLabelWord = i.jours.length + ' ' + this.L(i.jours.length > 1 ? 'Journées d\'intervention' : 'Journée');
       }
@@ -8741,6 +8965,8 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
             { taille: 10.5, gras: true, couleur: hexDocx(COULEUR_TRAVAIL), apres: 60 });
           if (this.etat.formations.length) d.para([{ t: this.L('Formation des opérateurs') + ' : ', gras: true, couleur: hexDocx(COULEUR_FORMATION) },
             { t: this.texteFormes() }], { taille: 10.5, apres: 60 });
+          if (this.etat.demandes.length) d.para([{ t: this.L('Demandes du client') + ' : ', gras: true, couleur: hexDocx(COULEUR_DEMANDE) },
+            { t: texteDemandes(this.etat.demandes, t => this.L(t)) }], { taille: 10.5, apres: 60 });
           if (travauxTermines(i)) d.para([{ t: this.L('Travaux terminés') + ' : ', gras: true },
             { t: this.L(travauxTermines(i)), gras: true, couleur: hexDocx(COULEURS_TERMINES[travauxTermines(i)]) }],
             { taille: 10.5, apres: 60 });
@@ -8759,13 +8985,14 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
             d.para(i.objet, { taille: 10.5, apres: 120 });
           }
           dernierTypeEtaitEvenement = false;
-        } else if (section.type === 'evenements' || section.type === 'travaux') {
-          const sectionTravaux = section.type === 'travaux';
-          const evs = sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
+        } else if (section.type === 'evenements' || section.type === 'travaux' || section.type === 'demandes') {
+          const sectionTravaux = section.type === 'travaux', sectionDemandes = section.type === 'demandes';
+          const evs = sectionDemandes ? demandesDe(i).map(ev => Object.assign({}, ev, { texte: texteDemande(ev, t => this.L(t)) }))
+            : sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
           // section « Travaux réalisés » : le résumé écrit (champ Travaux réalisés) en tête
           const resume = sectionTravaux ? valeur(i.actions) : '';
           if (!evs.length && !resume) continue;
-          const titreSection = this.L(num(section, sectionTravaux ? 'Travaux réalisés' : 'Évènements'));
+          const titreSection = this.L(num(section, sectionDemandes ? 'Demandes du client' : sectionTravaux ? 'Travaux réalisés' : 'Évènements'));
           if (!evs.length) {
             if (dernierTypeEtaitEvenement) d.sautDePage();
             d.bandeau(titreSection);
@@ -8773,7 +9000,8 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
             dernierTypeEtaitEvenement = false;
             continue;
           }
-          const motNombre = sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
+          const motNombre = sectionDemandes ? (evs.length > 1 ? 'demandes' : 'demande')
+            : sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
           if (miseEnPageCompacte(this.s)) {
             /* Même logique que le PDF : évènements à la suite, mise en page selon le
                nombre de photos (0 : texte ; 1 : texte | photo ; 2 et plus : grille). */
@@ -9041,6 +9269,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       societe: valeur(reglages && reglages.societe && reglages.societe.nom) || 'BFR SYSTEMS',
       debut: (i.multiJours && (i.jours || []).length) ? valeur(i.jours[0].debut) : heureFr(i.chrono && i.chrono.debut),
       fin: (i.multiJours && (i.jours || []).length) ? valeur(i.jours[i.jours.length - 1].fin) : heureFr(i.chrono && i.chrono.fin),
+      pause: pauseMinutesJour(i) ? formatDuree(pauseMinutesJour(i) * 60000) : '',
       duree: formatDuree(e.duree) || '—',
       nbEvenements: String(e.evenements.length),
       nbTravaux: String(e.travaux.length), nbConstats: String(e.constats.length),
@@ -9048,6 +9277,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       nbCorriges: String(e.corriges),
       nbFormations: String(e.formations.length), nbFormes: String(e.formes.distincts),
       formation: e.formations.length ? texteFormes(e, t => t) : '',
+      nbDemandes: String(e.demandes.length), demandes: e.demandes.length ? texteDemandes(e.demandes) : '',
       typeIntervention: (TYPES_INTERVENTION[i.typeIntervention] || {}).libelle || '',
       titreRapport: titreRapport(i),
       nbSecurite: String(e.parCategorie.SECURITE || 0),
@@ -9339,8 +9569,11 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     corpsMailBilingue: corpsMailBilingue, texteSMSArrivee: texteSMSArrivee,
     infoMachinePiece: infoMachinePiece, piecesRapport: piecesRapport,
     estTravail: estTravail, travauxDe: travauxDe, travauxTermines: travauxTermines,
-    jourDepuisChrono: jourDepuisChrono, pourRapport: pourRapport, dateLocale: dateLocale, titreRapport: titreRapport, canevasRapport: canevasRapport,
-    mentionEvenement: mentionEvenement, RESULTATS: RESULTATS, TYPES_INTERVENTION: TYPES_INTERVENTION,
+    jourDepuisChrono: jourDepuisChrono, pauseMinutesJour: pauseMinutesJour, memePersonne: memePersonne, collegues: collegues, pourRapport: pourRapport, dateLocale: dateLocale, titreRapport: titreRapport, canevasRapport: canevasRapport,
+    mentionEvenement: mentionEvenement, RESULTATS: RESULTATS,
+    estDemande: estDemande, demandeDe: demandeDe, typeDemande: typeDemande, delaiDemande: delaiDemande, demandesDe: demandesDe,
+    texteDemande: texteDemande, texteDemandes: texteDemandes, TYPES_DEMANDE: TYPES_DEMANDE, DELAIS_DEMANDE: DELAIS_DEMANDE,
+    COULEUR_DEMANDE: COULEUR_DEMANDE, TYPES_INTERVENTION: TYPES_INTERVENTION,
     COULEUR_TRAVAIL: COULEUR_TRAVAIL,
     estFormation: estFormation, estConstat: estConstat, evRenseigne: evRenseigne, formationsDe: formationsDe,
     nouvelleFormation: nouvelleFormation, formationDe: formationDe, sujetsDe: sujetsDe, titreFormation: titreFormation, bilanFormation: bilanFormation,
@@ -9854,6 +10087,22 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         sz || 18, cls
       );
     },
+    // Synchronisation : deux flèches en cercle
+    sync: function (sz, cls) {
+      return duo(
+        '<circle cx="12" cy="12" r="8"/>',
+        '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
+        sz || 18, cls
+      );
+    },
+    // Demande du client : bulle de discussion avec un document (devis, audit…)
+    demande: function (sz, cls) {
+      return duo(
+        '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.1A8 8 0 1 1 21 12z"/>',
+        '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.1A8 8 0 1 1 21 12z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/>',
+        sz || 18, cls
+      );
+    },
     // Formation des opérateurs : toque de diplômé
     formation: function (sz, cls) {
       return duo(
@@ -9936,6 +10185,12 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
      3. Participants : nom, fonction, évaluation et signature de chacun
         (feuille d'émargement)
      4. Bilan (ce qui manque pour valider la formation) et photos
+   Demande du client (4e nature), en 4 étapes :
+     1. Type de demande (devis pièces, devis intervention, audit, formation,
+        modification, autre) et machine
+     2. Détail (texte ou dictée) et pièces demandées (désignation, réf., quantité)
+     3. Demandeur et délai souhaité
+     4. Photos
    L'évènement est enregistré dès la première étape et reste modifiable :
    on peut rouvrir l'assistant à tout moment, rien n'est perdu.
    ========================================================================= */
@@ -9969,6 +10224,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
          Une formation rouvre sur ses participants (émargement en cours). */
       this.etape = this.estFormation()
         ? (this.titreFormation() ? 3 : 1)
+        : this.estDemande() ? (this.dm().type ? 2 : 1)
         : (evenement.domaine ? 2 : 1);
       this.reconnaissance = null;
       this.ecoute = false;
@@ -9979,6 +10235,17 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     categories() { return this.S.categories || []; }
     estTravail() { return this.ev.nature === 'travail'; }
     estFormation() { return this.ev.nature === 'formation'; }
+    estDemande() { return this.ev.nature === 'demande'; }
+    /* Demande du client : son objet est créé au premier besoin. Le demandeur proposé
+       est le contact du client de l'intervention. */
+    dm() {
+      if (!this.ev.demande || typeof this.ev.demande !== 'object') {
+        const c = this.ctx.client || {};
+        this.ev.demande = { type: '', demandeur: valeur(c.contact), fonction: valeur(c.fonction), contact: '', delai: '', pieces: [] };
+      }
+      if (!Array.isArray(this.ev.demande.pieces)) this.ev.demande.pieces = [];
+      return this.ev.demande;
+    }
     /* Fiche de formation de l'évènement, créée au premier besoin. */
     fm() {
       if (!this.ev.formation || typeof this.ev.formation !== 'object') {
@@ -9996,7 +10263,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
     }
     /* « Conduite de la machine, Changement de format » (sujets choisis + sujet écrit). */
     titreFormation() { return Report.titreFormation(this.fm()); }
-    libelleNature() { return this.estFormation() ? 'Formation' : (this.estTravail() ? 'Travail réalisé' : 'Constat'); }
+    libelleNature() { return this.estFormation() ? 'Formation' : this.estDemande() ? 'Demande client' : (this.estTravail() ? 'Travail réalisé' : 'Constat'); }
 
     ouvrir() {
       const icoClose = (window.ICO && window.ICO.close(20)) || '✕';
@@ -10038,13 +10305,30 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
           else if (a === 'fm-signer-tous') this.signerTous();
           else if (a === 'fm-tous-acquis') this.tousAcquis();
           else if (a === 'fm-aller') this.aller(+b.dataset.etape);
+          else if (a === 'dm-ajouter-piece') this.ajouterPieceDemande();
+          else if (a === 'dm-retirer-piece') { this.dm().pieces.splice(+b.dataset.k, 1); this.maj(); this.rendre(true); }
           return;
         }
         const n = e.target.closest('[data-nature]');
         if (n) {
           this.ev.nature = n.dataset.nature;
           if (this.estFormation()) this.fm();
+          if (this.estDemande()) this.dm();
           this.maj(); this.rendre();
+          return;
+        }
+        const td = e.target.closest('[data-type-demande]');
+        if (td) {
+          this.dm().type = td.dataset.typeDemande;
+          this.ev.heure = this.ev.heure || new Date().toISOString();
+          this.maj(); this.rendre(true);
+          return;
+        }
+        const dl = e.target.closest('[data-delai]');
+        if (dl) {
+          const d = this.dm();
+          d.delai = d.delai === dl.dataset.delai ? '' : dl.dataset.delai;
+          this.maj(); this.rendre(true);
           return;
         }
         const intit = e.target.closest('[data-intitule]');
@@ -10130,6 +10414,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
           return;
         }
         if (this.saisieChampFormation(t)) return;
+        if (this.saisieChampDemande(t)) return;
         if (t.dataset && (t.dataset.pNom !== undefined || t.dataset.pFonction !== undefined)) {
           const pa = this.fm().participants[+(t.dataset.pNom !== undefined ? t.dataset.pNom : t.dataset.pFonction)];
           if (pa) {
@@ -10143,6 +10428,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       overlay.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter') return;
         if (e.target.id === 'fmPoint') { e.preventDefault(); this.ajouterPoint(); }
+        else if (['dmPcDenom', 'dmPcRef', 'dmPcQte'].indexOf(e.target.id) >= 0) { e.preventDefault(); this.ajouterPieceDemande(); }
         else if (e.target.id === 'fmNom' || e.target.id === 'fmFonction') { e.preventDefault(); this.ajouterParticipant(); }
       });
 
@@ -10205,6 +10491,19 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       return true;
     }
 
+    /* Champs de la demande (demandeur, fonction, contact, quantité d'une pièce) :
+       enregistrés à la frappe, sans redessiner l'étape. */
+    saisieChampDemande(t) {
+      const champs = { dmDemandeur: 'demandeur', dmFonction: 'fonction', dmContact: 'contact' };
+      if (t && champs[t.id]) { this.dm()[champs[t.id]] = t.value; this.maj(); return true; }
+      if (t && t.dataset && t.dataset.dmQte !== undefined) {
+        const pc = this.dm().pieces[+t.dataset.dmQte];
+        if (pc) { pc.quantite = Math.max(1, parseInt(t.value, 10) || 1); this.maj(); }
+        return true;
+      }
+      return false;
+    }
+
     toast(msg) { if (this.ctx.toast) this.ctx.toast(msg); }
 
     maj() { if (this.ctx.onMaj) this.ctx.onMaj(this.ev); }
@@ -10217,6 +10516,14 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
         this.maj();
         const b = Report.bilanFormation(this.ev);
         this.toast(b.complet ? 'Formation enregistrée : complète' : 'Formation enregistrée — reste à compléter : ' + b.manques.join(', '));
+        this.fermer();
+        return;
+      }
+      if (this.estDemande()) {
+        if (!this.dm().type) { this.aller(1); this.toast('Choisissez d\'abord le type de demande'); return; }
+        this.ev.heure = this.ev.heure || new Date().toISOString();
+        this.maj();
+        this.toast('Demande enregistrée');
         this.fermer();
         return;
       }
@@ -10249,7 +10556,8 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       // le domaine est obligatoire dès la sortie de l'étape 1 (avant : bloqué seulement à l'étape 3) ;
       // pour une formation, c'est l'intitulé
       if (n >= 2 && this.estFormation() && !this.titreFormation()) { this.toast('Choisissez d\'abord le ou les sujets de la formation'); return; }
-      if (n >= 2 && !this.estFormation() && !this.ev.domaine) { this.toast('Choisissez d\'abord le domaine'); return; }
+      if (n >= 2 && this.estDemande() && !this.dm().type) { this.toast('Choisissez d\'abord le type de demande'); return; }
+      if (n >= 2 && !this.estFormation() && !this.estDemande() && !this.ev.domaine) { this.toast('Choisissez d\'abord le domaine'); return; }
       if (this.ecoute && n !== 2) this.arreterDictee();
       this.etape = n;
       this.rendre();
@@ -10260,9 +10568,10 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
        ajout d'un participant…) au lieu de remonter en haut. */
     rendre(garderPosition) {
       const haut = this.corps.scrollTop;
-      const formation = this.estFormation();
+      const formation = this.estFormation(), demande = this.estDemande();
       const libelles = formation
         ? ['Formation', 'Programme', 'Participants et émargement', 'Bilan et photos']
+        : demande ? ['Type de demande', 'Détail et pièces', 'Demandeur et délai', 'Photos']
         : ['Nature et domaine', 'Annotation', 'Photo', this.estTravail() ? 'Résultat' : 'Catégorie'];
       this.overlay.querySelector('#assistantProgres').innerHTML = [1, 2, 3, 4].map(function (i) {
         const cls = ['pas'];
@@ -10272,10 +10581,14 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       }, this).join('') + `<span class="pas-libelle">Étape ${this.etape}/4 — ${libelles[this.etape - 1]}</span>`;
       this.overlay.querySelector('#assistantTitre').textContent = this.libelleNature();
       this.overlay.classList.toggle('mode-formation', formation);
+      this.overlay.classList.toggle('mode-demande', demande);
 
       const rendus = formation
         ? { 1: () => this.etapeDomaine(), 2: () => this.etapeProgramme(), 3: () => this.etapeParticipants(),
             4: () => this.etapeBilanFormation() }
+        : demande
+        ? { 1: () => this.etapeDomaine(), 2: () => this.etapeDetailDemande(), 3: () => this.etapeDemandeur(),
+            4: () => this.etapePhoto('Photos de la demande', 'Facultatif : la pièce à remplacer, sa plaque, la zone à modifier… Annotez-les au doigt si besoin.') }
         : { 1: () => this.etapeDomaine(), 2: () => this.etapeAnnotation(), 3: () => this.etapePhoto(),
             4: () => (this.estTravail() ? this.etapeResultat() : this.etapeCategorie()) };
       this.corps.innerHTML = rendus[this.etape]();
@@ -10284,7 +10597,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       if (this.etape > 1) nav.push('<button class="btn grey" data-a="retour">← Retour</button>');
       if (this.etape < 4) nav.push('<button class="btn" data-a="suivant">Suivant →</button>');
       else nav.push('<button class="btn or" data-a="enregistrer">' + ((window.ICO && window.ICO.check(16)) || '') + ' Terminer</button>');
-      if (formation ? Report.evRenseigne(this.ev) : this.ev.domaine) {
+      if ((formation || demande) ? Report.evRenseigne(this.ev) : this.ev.domaine) {
         nav.push('<button class="btn danger" data-a="supprimer" aria-label="Supprimer" title="Supprimer">' +
           ((window.ICO && window.ICO.trash && window.ICO.trash(16)) || '') + '<span class="nav-texte">Supprimer</span></button>');
       }
@@ -10294,20 +10607,24 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
 
     etapeDomaine() {
       const d = this.domaineCourant();
-      const travail = this.estTravail(), formation = this.estFormation();
+      const travail = this.estTravail(), formation = this.estFormation(), demande = this.estDemande();
       const icoT = (window.ICO && window.ICO.wrench(22)) || '🔧';
       const icoC = (window.ICO && window.ICO.eye(22)) || '🔍';
       const icoF = (window.ICO && window.ICO.formation && window.ICO.formation(22)) || '🎓';
+      const icoD = (window.ICO && window.ICO.demande && window.ICO.demande(22)) || '💬';
       const natures = `<p class="assistant-question">Qu'enregistrez-vous ?</p>
         <div class="natures">
           <button type="button" class="nature travail${travail ? ' on' : ''}" data-nature="travail">
             <span class="ico">${icoT}</span><span class="lib">Travail réalisé<small>ce que vous avez fait</small></span></button>
-          <button type="button" class="nature constat${travail || formation ? '' : ' on'}" data-nature="constat">
+          <button type="button" class="nature constat${travail || formation || demande ? '' : ' on'}" data-nature="constat">
             <span class="ico">${icoC}</span><span class="lib">Constat<small>ce que vous avez observé</small></span></button>
+          <button type="button" class="nature demande${demande ? ' on' : ''}" data-nature="demande">
+            <span class="ico">${icoD}</span><span class="lib">Demande client<small>devis pièces ou intervention, audit, modification…</small></span></button>
           <button type="button" class="nature formation${formation ? ' on' : ''}" data-nature="formation">
             <span class="ico">${icoF}</span><span class="lib">Formation<small>opérateurs formés : programme, évaluation, émargement</small></span></button>
         </div>`;
       if (formation) return natures + this.etapeIntitule();
+      if (demande) return natures + this.etapeTypeDemande();
       return natures + `
         <p class="assistant-question" style="margin-top:18px">Sur quel domaine ?</p>
         <div class="domaines">
@@ -10371,6 +10688,71 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
             }).join('')}
           </select>
         </div>` : '';
+    }
+
+    /* ---------- demande du client ---------- */
+
+    /* Étape 1 d'une demande : son type et la machine concernée. */
+    etapeTypeDemande() {
+      const d = this.dm();
+      return `<p class="assistant-question" style="margin-top:18px">Que demande le client ?</p>
+        <div class="dm-types">${(Report.TYPES_DEMANDE || []).map(t => `<button type="button" class="dm-type${d.type === t.id ? ' on' : ''}"
+          data-type-demande="${esc(t.id)}" aria-pressed="${d.type === t.id}"><strong>${esc(t.libelle)}</strong>${t.note ? `<small>${esc(t.note)}</small>` : ''}</button>`).join('')}</div>
+        ${this.selectMachine()}`;
+    }
+
+    /* Étape 2 : le détail (écrit ou dicté) et les pièces demandées. */
+    etapeDetailDemande() {
+      const d = this.dm();
+      const devisPieces = d.type === 'devis-pieces';
+      const exemples = {
+        'devis-pieces': 'Ex. Le client souhaite un kit d\'usure complet pour la découpe (courroies, roulements, lames) à garder en stock.',
+        'devis-intervention': 'Ex. Révision complète de la ligne pendant l\'arrêt d\'été (semaine 32), remplacement des guides de chaîne.',
+        'audit': 'Ex. Audit de la ligne 2 : baisse de cadence et arrêts fréquents en sortie de moulage depuis le changement de format.',
+        'formation': 'Ex. Formation de l\'équipe de nuit (4 opérateurs) à la conduite et au changement de format.',
+        'amelioration': 'Ex. Ajout d\'un format 250 g ; étude d\'un convoyeur de sortie plus long.'
+      };
+      const icoPlus = (window.ICO && window.ICO.plus(16)) || '+';
+      const icoRm = (window.ICO && window.ICO.close(14)) || '✕';
+      return `<p class="assistant-question">Détail de la demande</p>
+        <p class="assistant-note">Ce que le client attend, aussi précis que possible : c'est ce qui servira à faire le devis ou à organiser la suite.</p>
+        ${this.zoneTexte(exemples[d.type] || 'Ex. Le client demande…', 5)}
+        <p class="assistant-question" style="margin-top:18px">${devisPieces ? 'Pièces demandées' : 'Pièces concernées (facultatif)'}</p>
+        ${d.pieces.length ? `<div class="dm-pieces">${d.pieces.map((p, k) => `<div class="dm-piece">
+            <input type="number" min="1" inputmode="numeric" class="dm-qte" data-dm-qte="${k}" value="${esc(p.quantite || 1)}" aria-label="Quantité">
+            <span class="dm-piece-txt"><strong>${esc(p.denomination || '—')}</strong>${p.reference ? `<small>Réf. ${esc(p.reference)}</small>` : ''}</span>
+            <button type="button" class="dm-rm" data-a="dm-retirer-piece" data-k="${k}" aria-label="Retirer">${icoRm}</button></div>`).join('')}</div>` : ''}
+        <div class="dm-ajout">
+          <div class="field"><label for="dmPcDenom">Désignation</label><input type="text" id="dmPcDenom" autocomplete="off" placeholder="Ex. Courroie crantée HTD 8M"></div>
+          <div class="grid2">
+            <div class="field"><label for="dmPcRef">Référence</label><input type="text" id="dmPcRef" autocomplete="off" placeholder="Facultatif"></div>
+            <div class="field"><label for="dmPcQte">Quantité</label><input type="number" id="dmPcQte" min="1" inputmode="numeric" value="1"></div>
+          </div>
+          <button type="button" class="btn ghost wide" data-a="dm-ajouter-piece">${icoPlus} Ajouter la pièce</button>
+        </div>`;
+    }
+    ajouterPieceDemande() {
+      const val = (id) => { const el = this.overlay.querySelector('#' + id); return el ? valeur(el.value) : ''; };
+      const denom = val('dmPcDenom'), ref = val('dmPcRef');
+      if (!denom && !ref) { this.toast('Indiquez la désignation ou la référence de la pièce'); return; }
+      this.dm().pieces.push({ id: nouvelId('dp'), denomination: denom, reference: ref, quantite: Math.max(1, parseInt(val('dmPcQte'), 10) || 1) });
+      this.ev.heure = this.ev.heure || new Date().toISOString();
+      this.maj(); this.rendre(true);
+      const champ = this.overlay.querySelector('#dmPcDenom');
+      if (champ) champ.focus();
+    }
+
+    /* Étape 3 : qui demande, comment le joindre, et pour quand. */
+    etapeDemandeur() {
+      const d = this.dm();
+      return `<p class="assistant-question">Qui fait la demande ?</p>
+        <div class="grid2">
+          <div class="field"><label for="dmDemandeur">Demandeur</label><input type="text" id="dmDemandeur" autocomplete="off" value="${esc(d.demandeur)}" placeholder="Ex. M. Rivière"></div>
+          <div class="field"><label for="dmFonction">Fonction</label><input type="text" id="dmFonction" autocomplete="off" value="${esc(d.fonction)}" placeholder="Ex. Responsable maintenance"></div>
+        </div>
+        <div class="field"><label for="dmContact">Téléphone ou e-mail (facultatif)</label><input type="text" id="dmContact" autocomplete="off" value="${esc(d.contact)}" placeholder="Si ce n'est pas le contact habituel"></div>
+        <p class="assistant-question" style="margin-top:16px">Délai souhaité</p>
+        <div class="fm-puces">${(Report.DELAIS_DEMANDE || []).map(x => `<button type="button" class="fm-puce${d.delai === x.id ? ' on' : ''}" data-delai="${esc(x.id)}" aria-pressed="${d.delai === x.id}">${esc(x.libelle)}</button>`).join('')}</div>`;
     }
 
     /* ---------- formation des opérateurs ---------- */
@@ -11097,7 +11479,7 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
       opts = opts || {};
       // « travail » (travail réalisé), « constat » (observation avec priorité)
       // ou « formation » (session de formation des opérateurs)
-      const nature = ['travail', 'formation'].indexOf(opts.nature) >= 0 ? opts.nature : 'constat';
+      const nature = ['travail', 'formation', 'demande'].indexOf(opts.nature) >= 0 ? opts.nature : 'constat';
       const ev = {
         id: 'e' + Date.now() + Math.random().toString(36).slice(2, 6),
         domaine: opts.domaine || '',
@@ -12036,7 +12418,14 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     return {
       ok: ok,
       get(k, def) { try { const v = ok ? localStorage.getItem(k) : mem[k]; return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
-      set(k, v) { try { const s = JSON.stringify(v); if (ok) localStorage.setItem(k, s); else mem[k] = s; return true; } catch (e) { return false; } }
+      set(k, v) {
+        try {
+          const s = JSON.stringify(v);
+          if (ok) localStorage.setItem(k, s); else mem[k] = s;
+          if (k === 'sav3.settings') marquerReglages(v);
+          return true;
+        } catch (e) { return false; }
+      }
     };
   })();
 
@@ -12563,6 +12952,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       sauverPhotosDeRapport,
       restaurerPhotos,
       imagesManquantes,
+      emplacementsImages,
       idsRapports,
       resume,
       resumes
@@ -12953,7 +13343,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
 
   function sauver(silencieux) {
     synchroniserEntites();
-    R.maj = new Date().toISOString();
+    marquerModification(R);
 
     if (RSAV) {
       // fiche en préparation + liste des fiches préparées (pas de photos, localStorage suffit)
@@ -13142,6 +13532,24 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     R.travauxTermines = R.travauxTermines || 'Oui';
     planifier(); rendreChrono();
   }
+  /* Pause saisie à la main pour une journée unique (« Ajuster les heures ») : si elle
+     diffère de ce que le chrono a noté, elle remplace les pauses notées par une seule,
+     placée à midi quand elle y tient, sinon au milieu de la journée. Le temps sur site
+     reste exact ; le rapport affiche la pause en minutes. */
+  function appliquerPauseUnique(c, minutes) {
+    if (!c || !c.debut) return;
+    const notee = Report.jourDepuisChrono(c, c.fin || null).pauseMinutes;
+    if (minutes === notee) return;
+    c.enPause = false; c.debutPause = null;
+    if (!minutes) { c.pauses = []; return; }
+    const deb = new Date(c.debut).getTime(), fin = c.fin ? new Date(c.fin).getTime() : Date.now();
+    const ms = minutes * 60000;
+    const midi = new Date(c.debut); midi.setHours(12, 0, 0, 0);
+    let d = midi.getTime();
+    if (d < deb || d + ms > fin) d = deb + Math.max(0, Math.floor((fin - deb - ms) / 2));
+    c.pauses = [{ d: new Date(d).toISOString(), f: new Date(d + ms).toISOString(), manuelle: true }];
+  }
+
   /* « Reprendre » après « Terminer » : le même jour, l'interruption devient une pause ;
      un autre jour, une nouvelle journée commence (la précédente rejoint le relevé). */
   function reprendreIntervention() {
@@ -13254,12 +13662,13 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         ${avertissementOubli}
         <p class="chrono-note">Début ${Report.heureFr(c.debut)}${(c.pauses || []).length ? ' — ' + c.pauses.length + ' pause(s) déduite(s)' : ''}${smsLien('SMS d\'arrivée')}</p>`;
     } else {
+      const pauseFin = Report.jourDepuisChrono(c, c.fin).pauseMinutes;
       barre.innerHTML = `<div class="chrono-encours">
         <div class="chrono-temps"><span class="chrono-label">Temps sur site</span><strong>${Report.formatDuree(duree()) || '0 min'}</strong></div>
         <div class="chrono-actions">
           <button class="btn sm" data-a="chrono-reprendre" title="Reprendre l'intervention (un autre jour : nouvelle journée)">${icoPlay} Reprendre</button>
           <button class="btn sm grey" data-a="chrono-ajuster">${icoPen} Ajuster</button></div></div>
-        <p class="chrono-note">De ${Report.heureFr(c.debut)} à ${Report.heureFr(c.fin)}${(c.pauses || []).length ? ' — ' + c.pauses.length + ' pause(s)' : ''} • ${Report.dureeDecimale(duree())} h</p>`;
+        <p class="chrono-note">De ${Report.heureFr(c.debut)} à ${Report.heureFr(c.fin)}${pauseFin ? ' — pause ' + esc(Report.formatDuree(pauseFin * 60000)) : ''} • ${Report.dureeDecimale(duree())} h</p>`;
     }
     clearInterval(tic);
     if (c.debut && !c.fin && !c.enPause) {
@@ -13354,6 +13763,10 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   const STYLE_TRAVAIL = { couleur: '#15803d', fond: '#dcfce7' };
   const FONDS_RESULTAT = { termine: '#ccfbf1', resolu: '#dcfce7', partiel: '#ffedd5', surveiller: '#fef3c7' };
   function styleEvenement(ev) {
+    if (Report.estDemande(ev)) {
+      return { couleur: Report.COULEUR_DEMANDE, fond: '#e0f2fe', libelle: Report.typeDemande(ev).libelle,
+        ico: (ICO.demande && ICO.demande(16)) || '💬' };
+    }
     if (Report.estFormation(ev)) {
       return { couleur: Report.COULEUR_FORMATION, fond: Report.FOND_FORMATION, libelle: 'Formation',
         ico: (ICO.formation && ICO.formation(16)) || '🎓' };
@@ -13411,8 +13824,40 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     </div>`;
   }
 
+  /* Carte d'une demande du client : type, délai, demandeur, détail, pièces demandées. */
+  function carteDemande(ev) {
+    const st = styleEvenement(ev), d = Report.demandeDe(ev), dl = Report.delaiDemande(ev);
+    const texte = Report.valeur(ev.texte);
+    const photos = (ev.photos || []).filter(p => p && p.dataUrl);
+    return `<div class="ev-carte demande" data-ev="${ev.id}" style="--c:${st.couleur};--f:${st.fond}">
+      <div class="ev-tete">
+        <span class="ev-dom">${st.ico} ${esc(d.type ? st.libelle : 'Demande client')}</span>
+        ${ev.machineNom ? `<span class="pill" style="background:var(--bfr-primary-light);color:var(--bfr-secondary);font-weight:600;border:1px solid var(--bfr-primary-border)">${(ICO.gear && ICO.gear(13)) || ''} ${esc(ev.machineNom)}</span>` : ''}
+        <span class="ev-heure">${esc(Report.heureFr(ev.heure))}</span>
+      </div>
+      <div class="ev-corps">
+        ${photos.length ? `<div class="ev-vignettes">${photos.slice(0, 2).map(p => `<img src="${p.dataUrl}" alt="">`).join('')}</div>` : ''}
+        <div class="ev-texte-bloc">
+          ${d.demandeur ? `<p class="small" style="margin:0 0 4px">Demandé par <strong>${esc(d.demandeur)}</strong>${d.fonction ? ' (' + esc(d.fonction) + ')' : ''}</p>` : ''}
+          <p class="ev-texte">${texte ? esc(texte.length > 180 ? texte.slice(0, 180) + '…' : texte) : (d.pieces.length ? '' : '<em>Détail à compléter…</em>')}</p>
+          ${d.pieces.length ? `<ul class="dm-carte-pieces">${d.pieces.slice(0, 4).map(x => `<li>${esc(x.quantite || 1)} × ${esc(x.denomination || x.reference)}${x.reference && x.denomination ? ' <small>réf. ' + esc(x.reference) + '</small>' : ''}</li>`).join('')}${d.pieces.length > 4 ? '<li>…</li>' : ''}</ul>` : ''}
+          ${dl ? `<span class="ev-mention" style="--c:${dl.couleur};--f:#f8fafc">Délai : ${esc(dl.libelle)}</span>` : ''}
+        </div>
+      </div>
+      <div class="ev-pied">
+        ${d.pieces.length ? `<span class="pill">${d.pieces.length} pièce(s)</span>` : ''}
+        ${photos.length ? `<span class="pill">${photos.length} photo(s)</span>` : ''}
+        ${!dl ? '<span class="pill surv">délai non précisé</span>' : ''}
+        <div class="ev-actions-pied">
+          <button type="button" class="btn-ev-pill modifier" data-a="modifier-ev" data-id="${ev.id}" title="Modifier cette demande">${(ICO.pen && ICO.pen(13)) || ''} Modifier</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function carteEvenement(ev, i) {
     if (Report.estFormation(ev)) return carteFormation(ev);
+    if (Report.estDemande(ev)) return carteDemande(ev);
     const st = styleEvenement(ev), dom = domDe(ev.domaine);
     const travail = Report.estTravail(ev);
     const texte = Report.valeur(ev.texte);
@@ -13452,9 +13897,10 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     const travaux = evs.filter(x => Report.estTravail(x));
     const constats = evs.filter(x => Report.estConstat(x));
     const formations = evs.filter(x => Report.estFormation(x));
-    /* Listes séparées dès qu'il y a un travail réalisé, une formation ou un type
-       d'intervention ; un ancien rapport sans travaux garde sa liste unique. */
-    const separer = travaux.length > 0 || formations.length > 0 || !!R.typeIntervention;
+    const demandes = evs.filter(x => Report.estDemande(x));
+    /* Listes séparées dès qu'il y a un travail réalisé, une formation, une demande ou
+       un type d'intervention ; un ancien rapport sans travaux garde sa liste unique. */
+    const separer = travaux.length > 0 || formations.length > 0 || demandes.length > 0 || !!R.typeIntervention;
     const groupe = (cls, ico, titre, liste, vide) =>
       `<div class="ev-groupe-titre ${cls}">${ico} ${titre} <span class="compte">${liste.length}</span></div>` +
       (liste.length ? `<div class="ev-liste">${liste.map(carteEvenement).join('')}</div>` : `<p class="hint">${vide}</p>`);
@@ -13468,11 +13914,17 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
          <button type="button" class="btn-ev-pill ajout-formation" data-a="ajouter-formation">${(ICO.plus && ICO.plus(13)) || '+'} Nouvelle formation</button></div>` +
       (formations.length ? `<div class="ev-liste">${formations.map(carteEvenement).join('')}</div>`
         : '<p class="hint">Aucune formation pour l\'instant. Une formation réunit le programme, l\'évaluation et la signature de chaque opérateur formé.</p>');
+    // onglet « Demandes du client » : devis, audit, modification… à transmettre au SAV
+    const blocDemandes =
+      `<div class="ev-groupe-titre demandes">${(ICO.demande && ICO.demande(16)) || '💬'} Demandes du client <span class="compte">${demandes.length}</span>
+         <button type="button" class="btn-ev-pill ajout-demande" data-a="ajouter-demande">${(ICO.plus && ICO.plus(13)) || '+'} Nouvelle demande</button></div>` +
+      (demandes.length ? `<div class="ev-liste">${demandes.map(carteEvenement).join('')}</div>`
+        : '<p class="hint">Aucune demande pour l\'instant. Notez ici ce que le client demande : devis de pièces ou d\'intervention, audit, formation, modification…</p>');
     zone.innerHTML = `
       <div class="card">
         <h2>Évènements <span class="pill compteur-ev">0</span></h2>
         <p class="hint">${separer
-          ? '<strong>Travaux réalisés</strong> : ce que vous avez fait. <strong>Constats</strong> : ce que vous avez observé, avec une priorité. <strong>Formations</strong> : les opérateurs formés, avec leur émargement. Appuyez sur un évènement pour le compléter ; « En travail / En constat » le change de liste.'
+          ? '<strong>Travaux réalisés</strong> : ce que vous avez fait. <strong>Constats</strong> : ce que vous avez observé, avec une priorité. <strong>Demandes du client</strong> : devis, audit, modification à donner au SAV. <strong>Formations</strong> : les opérateurs formés, avec leur émargement. Appuyez sur un évènement pour le compléter ; « En travail / En constat » le change de liste.'
           : 'Chaque constat, défaut ou information relevée sur la machine. Appuyez sur un évènement pour le compléter ou le corriger à tout moment.'}</p>
         ${e.securite ? `<div class="alerte-securite">${(ICO.shieldAlert && ICO.shieldAlert(18)) || ''} ${e.securite} point(s) de sécurité ou d'urgence — ils apparaîtront en tête des constats.</div>` : ''}
         ${!evs.length
@@ -13480,11 +13932,14 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
                <span class="ev-vide-ico">${(ICO.fileText && ICO.fileText(36)) || ''}</span>
                <p>Aucun évènement pour l'instant.</p>
                <p class="small">Commencez par le premier : travail ou constat → annotation → photo → résultat ou catégorie.</p>
-               <button type="button" class="btn-ev-pill ajout-formation" data-a="ajouter-formation">${(ICO.formation && ICO.formation(13)) || '🎓'} Ajouter une formation des opérateurs</button>
+               <div class="ev-vide-ajouts">
+                 <button type="button" class="btn-ev-pill ajout-demande" data-a="ajouter-demande">${(ICO.demande && ICO.demande(13)) || '💬'} Noter une demande du client</button>
+                 <button type="button" class="btn-ev-pill ajout-formation" data-a="ajouter-formation">${(ICO.formation && ICO.formation(13)) || '🎓'} Ajouter une formation des opérateurs</button>
+               </div>
              </div>`
           : !separer
             ? `<div class="ev-liste">${evs.map(carteEvenement).join('')}</div>`
-            : (R.typeIntervention === 'audit' ? blocConstats + blocTravaux : blocTravaux + blocConstats) + blocFormations}
+            : (R.typeIntervention === 'audit' ? blocConstats + blocTravaux : blocTravaux + blocConstats) + blocDemandes + blocFormations}
       </div>`;
   }
 
@@ -13868,7 +14323,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   function natureParDefaut() {
     if (R.typeIntervention === 'sav') return 'travail';
     if (R.typeIntervention === 'audit') return 'constat';
-    const dernier = (R.evenements || []).filter(x => x.domaine && !Report.estFormation(x))
+    const dernier = (R.evenements || []).filter(x => x.domaine && !Report.estFormation(x) && !Report.estDemande(x))
       .sort((a, b) => new Date(b.heure || 0) - new Date(a.heure || 0))[0];
     return (dernier && Report.estTravail(dernier)) ? 'travail' : 'constat';
   }
@@ -13876,7 +14331,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   /* Bouton « En travail / En constat » d'une carte : reclasse l'évènement. */
   function basculerNature(id) {
     const ev = (R.evenements || []).find(x => x.id === id);
-    if (!ev || Report.estFormation(ev)) return;
+    if (!ev || Report.estFormation(ev) || Report.estDemande(ev)) return;
     ev.nature = Report.estTravail(ev) ? 'constat' : 'travail';
     if (!ev.categorie) ev.categorie = 'INFO';
     planifier(); rendreTout();
@@ -13890,6 +14345,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     return {
       reglages: S,
       machines: machinesValides,
+      client: R.client || {},
       toast: toast,
       formateur: Report.nomTechnicien(R, S),
       autresFormations: (courant) => (R.evenements || [])
@@ -15651,6 +16107,14 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         /* Le rapport en cours suit le changement d'identité. */
         const nomApres = Report.nomComplet(t);
         if (!R.technicien || R.technicien === nomAvant) R.technicien = nomApres;
+        /* Le technicien principal du rapport, c'est moi ; et je ne peux pas être aussi
+           mon propre collègue (fiche ouverte avant d'avoir rempli mes informations). */
+        if (Array.isArray(R.techniciens)) {
+          const p0 = R.techniciens.find(x => x && x.principal);
+          if (p0 && (!p0.nom || p0.nom === nomAvant)) { p0.nom = nomApres; if (t.fonction) p0.fonction = t.fonction; }
+          const moi = { nom: nomApres, email: t.email, tel: t.tel };
+          R.techniciens = R.techniciens.filter(x => !x || x.principal || !Report.memePersonne(x, moi));
+        }
         e.target.closest('.sheet').remove();
         planifier(); rendreEntete(); rendreTout();
         toast('Bonjour ' + nomApres + ' — informations conservées', 3200);
@@ -15675,8 +16139,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         if (!ph) return;
         out.push({ type: 'evenement', dataUrl: ph.dataUrl || '', numEv: k + 1, numPhoto: j + 1,
           heure: ev.heure,
-          domaine: Report.estFormation(ev) ? Report.formationDe(ev).titre : (etat.dom[ev.domaine] || ev.domaine || ''),
-          categorie: Report.estFormation(ev) ? 'Formation' : Report.estTravail(ev) ? 'Travail réalisé' : (etat.cat[ev.categorie] || ev.categorie || ''),
+          domaine: Report.estFormation(ev) ? Report.formationDe(ev).titre : Report.estDemande(ev) ? 'Demande client' : (etat.dom[ev.domaine] || ev.domaine || ''),
+          categorie: Report.estFormation(ev) ? 'Formation' : Report.estDemande(ev) ? Report.typeDemande(ev).libelle : Report.estTravail(ev) ? 'Travail réalisé' : (etat.cat[ev.categorie] || ev.categorie || ''),
           machine: ev.machineNom || '', texte: ev.texte || '', legende: ph.legende || '' });
       });
     });
@@ -15800,6 +16264,495 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       toast(`Sauvegarde exportée (${listeExport.length} rapport(s), ${totalPhotos} photo(s) incluses)`, 3500);
     }
     return ok;
+  }
+
+  /* ===================== Synchronisation PC ⇄ téléphone ====================
+     Un seul fichier commun (synchro-bfr.json), rangé dans un dossier que tous les
+     appareils de l'utilisateur voient (OneDrive, iCloud Drive, Google Drive…).
+     « Synchroniser » sur un appareil :
+       1. lire le fichier commun ;
+       2. fusionner SANS DOUBLON avec ce que l'appareil contient : pour chaque
+          rapport, fiche SAV, fiche d'annuaire ou technicien, la version la plus
+          récente gagne ; ce qui a été supprimé sur un appareil disparaît des autres ;
+          les photos manquantes d'un côté sont reprises de l'autre ;
+       3. mettre l'appareil à jour ;
+       4. réécrire le fichier commun avec le résultat.
+     Une fois le PC et le téléphone synchronisés, les deux et le fichier contiennent
+     exactement la même chose. Rien ne passe par l'e-mail ni par un serveur.
+     Le rôle (technicien / responsable SAV) et l'icône restent propres à chaque appareil. */
+  const NOM_SYNCHRO = 'synchro-bfr.json';
+  const CLE_SUPPRIMES = 'sav3.supprimes';        // { r: {id: date}, f: {id: date}, t: {nom: date} }
+  const CLE_ARCHIVES = 'sav3.archivesLocales';   // rapports retirés de CET appareil par le ménage
+  const CLE_SYNCHRO = 'sav3.synchro';            // dernière synchro de cet appareil
+  const CLES_REGLAGES_APPAREIL = ['role', 'iconeApp'];
+
+  /* Empreinte d'un texte (FNV-1a) : savoir si un contenu a changé. */
+  function empreinteTexte(t) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36) + '.' + t.length.toString(36);
+  }
+  function empreinteRapport(r) {
+    const c = Object.assign({}, r);
+    delete c.maj; delete c.empreinte;
+    return empreinteTexte(JSON.stringify(c));
+  }
+  /* Date de modification d'un rapport ou d'une fiche : avancée seulement si son
+     contenu a changé (un simple enregistrement ne le rend pas « plus récent »). */
+  function marquerModification(r) {
+    if (!r) return;
+    const emp = empreinteRapport(r);
+    if (!r.maj || (r.empreinte && r.empreinte !== emp)) r.maj = new Date().toISOString();
+    r.empreinte = emp;
+  }
+  /* Réglages : même principe (le rôle et l'icône de l'appareil ne comptent pas). */
+  function reglagesPartages(v) {
+    const c = JSON.parse(JSON.stringify(v || {}));
+    CLES_REGLAGES_APPAREIL.forEach(k => { delete c[k]; });
+    return c;
+  }
+  function marquerReglages(v) {
+    try {
+      const emp = empreinteTexte(JSON.stringify(reglagesPartages(v)));
+      const m = JSON.parse(localStorage.getItem('sav3.reglagesMaj') || 'null');
+      if (!m || m.empreinte !== emp) {
+        localStorage.setItem('sav3.reglagesMaj', JSON.stringify({ maj: m ? new Date().toISOString() : '', empreinte: emp }));
+      }
+    } catch (e) { /* stockage indisponible : la synchro prendra les réglages les plus complets */ }
+  }
+
+  function supprimesLocaux() {
+    const s = Store.get(CLE_SUPPRIMES, {}) || {};
+    return { r: s.r || {}, f: s.f || {}, t: s.t || {} };
+  }
+  function noterSuppression(famille, cle) {
+    if (!cle) return;
+    const s = supprimesLocaux();
+    s[famille][cle] = new Date().toISOString();
+    Store.set(CLE_SUPPRIMES, s);
+  }
+  function appareilCourant() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    const nom = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'téléphone Android'
+      : /Windows/.test(ua) ? 'PC' : /Macintosh/.test(ua) ? 'Mac' : 'appareil';
+    let id = Store.get('sav3.appareilId', '');
+    if (!id) { id = uid('a'); Store.set('sav3.appareilId', id); }
+    return { id: id, nom: nom };
+  }
+  const vide = (r) => !r || rapportVierge(r);
+
+  /* ---------- 1. Ce que contient cet appareil ---------- */
+  async function etatLocalSynchro(opts) {
+    opts = opts || {};
+    sauver(true);
+    const tech = new Map();
+    if (typeof RapportDB !== 'undefined' && RapportDB.disponible()) {
+      try { (await RapportDB.tousLesRapports()).forEach(r => { if (r && r.id) tech.set(r.id, r); }); } catch (e) { /* base indisponible */ }
+    }
+    for (const r of Store.get('sav3.rapports', [])) {
+      if (r && r.id && !tech.has(r.id)) {
+        const c = JSON.parse(JSON.stringify(r));
+        if (typeof RapportDB !== 'undefined') { try { await RapportDB.restaurerPhotos(c); } catch (e) { /* photos absentes */ } }
+        tech.set(c.id, c);
+      }
+    }
+    const courantTech = RSAV ? Store.get('sav3.rapport', null) : R;
+    if (courantTech && courantTech.id) tech.set(courantTech.id, JSON.parse(JSON.stringify(courantTech)));
+    const fiches = new Map();
+    Store.get('sav3.fiches', []).forEach(f => { if (f && f.id) fiches.set(f.id, f); });
+    const courantFiche = RSAV ? R : Store.get('sav3.fiche', null);
+    if (courantFiche && courantFiche.id) fiches.set(courantFiche.id, JSON.parse(JSON.stringify(courantFiche)));
+    const regMaj = Store.get('sav3.reglagesMaj', null) || {};
+    return {
+      rapports: [...tech.values()].filter(r => !vide(r)),
+      fiches: [...fiches.values()].filter(f => !vide(f)),
+      techniciens: Store.get(CLE_TECHS, []).filter(t => t && String(t.nom || '').trim()),
+      annuaire: {
+        fiches: Clients.memo(),
+        liste: opts.liste !== false && Clients.utiliseListeImportee() ? Clients.base() : null,
+        listeMaj: Store.get('sav3.listeMaj', ''),
+        techniciensListe: Clients.listeTechniciens().map(t => ({ nom: t.nom }))
+      },
+      reglages: { valeurs: reglagesPartages(S), maj: regMaj.maj || '' },
+      supprimes: supprimesLocaux(),
+      // ouverts sur cet appareil : jamais supprimés par une synchro (le travail en cours prime)
+      ouverts: [courantTech && courantTech.id, courantFiche && courantFiche.id].filter(Boolean)
+    };
+  }
+
+  /* ---------- 2. Fusion sans doublon (fonction pure) ---------- */
+  function completerImages(gagnant, autre) {
+    if (!gagnant || !autre || typeof RapportDB === 'undefined' || !RapportDB.emplacementsImages) return;
+    const parId = {};
+    RapportDB.emplacementsImages(autre).forEach(e => { if (e.id && e.lire()) parId[e.id] = e.lire(); });
+    RapportDB.emplacementsImages(gagnant).forEach(e => { if (!e.lire() && e.id && parId[e.id]) e.ecrire(parId[e.id]); });
+  }
+  function fusionSynchro(loc, dist, opts) {
+    opts = opts || {};
+    dist = dist || {};
+    const recent = (a, b) => String((b && b.maj) || '') > String((a && a.maj) || '') ? b : a;
+    // suppressions : les deux listes réunies (date la plus récente)
+    const sup = { r: {}, f: {}, t: {} };
+    [loc.supprimes || {}, dist.supprimes || {}].forEach(src => ['r', 'f', 't'].forEach(k => {
+      Object.keys(src[k] || {}).forEach(id => { if (String(src[k][id]) > String(sup[k][id] || '')) sup[k][id] = src[k][id]; });
+    }));
+    const stats = {};
+    const ouverts = new Set(loc.ouverts || []);
+    const famille = (nom, a, b, cle, tomb, avecImages) => {
+      const m = new Map();
+      (a || []).forEach(x => { if (x && cle(x)) m.set(cle(x), { loc: x }); });
+      (b || []).forEach(x => { if (!x || !cle(x)) return; const e = m.get(cle(x)) || {}; e.dist = x; m.set(cle(x), e); });
+      const st = { ajoutes: 0, modifies: 0, supprimes: 0, envoyes: 0 };
+      const out = [];
+      m.forEach((e, k) => {
+        const g = (e.loc && e.dist) ? recent(e.loc, e.dist) : (e.loc || e.dist);
+        if (avecImages && e.loc && e.dist) completerImages(g, g === e.loc ? e.dist : e.loc);
+        const t = tomb[k];
+        if (t && String(t) >= String(g.maj || '') && !ouverts.has(k)) { if (e.loc) st.supprimes++; return; }
+        if (t) delete tomb[k];                   // modifié après sa suppression ailleurs : on le garde
+        out.push(g);
+        if (!e.loc) st.ajoutes++;
+        else if (e.dist && g === e.dist && String(e.dist.maj || '') !== String(e.loc.maj || '')) st.modifies++;
+        if (!e.dist || (g === e.loc && String((e.dist && e.dist.maj) || '') !== String(e.loc.maj || ''))) st.envoyes++;
+      });
+      stats[nom] = st;
+      return out;
+    };
+    let rapports = famille('rapports', loc.rapports, dist.rapports, x => x.id, sup.r, true);
+    /* Doublon d'une même fiche du SAV ouverte sur les deux appareils : l'intervention
+       restée vide disparaît au profit de celle qui a été remplie. */
+    const parFiche = {};
+    rapports.forEach(r => { const k = r.fiche && r.fiche.id; if (k) (parFiche[k] = parFiche[k] || []).push(r); });
+    const retires = new Set();
+    Object.keys(parFiche).forEach(k => {
+      const g = parFiche[k];
+      if (g.length < 2) return;
+      const pleins = g.filter(r => (r.evenements || []).length || (r.chrono && r.chrono.debut) || (r.signatureClient && r.signatureClient.dataUrl) || (r.jours || []).length);
+      if (!pleins.length) pleins.push(g.slice().sort((a, b) => String(b.maj || '') > String(a.maj || '') ? 1 : -1)[0]);
+      g.forEach(r => { if (pleins.indexOf(r) < 0) { retires.add(r.id); sup.r[r.id] = new Date().toISOString(); } });
+    });
+    if (retires.size) { rapports = rapports.filter(r => !retires.has(r.id)); stats.rapports.doublons = retires.size; }
+    const fiches = famille('fiches', loc.fiches, dist.fiches, x => x.id, sup.f, false);
+    const techniciens = famille('techniciens', loc.techniciens, dist.techniciens, x => cleNom(x.nom), sup.t, false);
+    // annuaire : fiche par fiche, la plus récente
+    const annLoc = (loc.annuaire && loc.annuaire.fiches) || {}, annDist = (dist.annuaire && dist.annuaire.fiches) || {};
+    const ficheClients = Object.assign({}, annLoc);
+    let clientsRecus = 0;
+    Object.keys(annDist).forEach(k => {
+      const f = annDist[k];
+      if (!f || !f.nom) return;
+      if (!ficheClients[k] || String(f.maj || '') > String(ficheClients[k].maj || '')) { ficheClients[k] = f; clientsRecus++; }
+    });
+    stats.annuaire = { recues: clientsRecus };
+    // liste clients importée : la plus récente (si elle fait partie de la synchro)
+    const la = loc.annuaire || {}, ld = dist.annuaire || {};
+    let liste = ld.liste || null, listeMaj = ld.listeMaj || '', listeTechs = ld.techniciensListe || null, listeRecue = false;
+    if (opts.liste !== false && la.liste && (!ld.liste || String(la.listeMaj || '') > String(ld.listeMaj || ''))) {
+      liste = la.liste; listeMaj = la.listeMaj || ''; listeTechs = la.techniciensListe || null;
+    } else if (opts.liste !== false && ld.liste && (!la.liste || String(ld.listeMaj || '') > String(la.listeMaj || ''))) {
+      listeRecue = true;
+    }
+    // réglages : les plus récents ; à égalité, ceux où le technicien est renseigné
+    const rl = loc.reglages || {}, rd = dist.reglages || {};
+    const avecNom = (x) => !!(x && x.valeurs && x.valeurs.technicien && (x.valeurs.technicien.nom || x.valeurs.technicien.prenom));
+    let reglages = rl, reglagesRecus = false;
+    if (rd.valeurs && (String(rd.maj || '') > String(rl.maj || '') || (String(rd.maj || '') === String(rl.maj || '') && avecNom(rd) && !avecNom(rl)))) {
+      reglages = rd; reglagesRecus = true;
+    }
+    return {
+      fichier: {
+        type: 'synchro-bfr', version: 1, ecrit: new Date().toISOString(),
+        appareils: Object.assign({}, dist.appareils || {}),
+        rapports: rapports, fiches: fiches, techniciens: techniciens,
+        annuaire: { fiches: ficheClients, liste: liste, listeMaj: listeMaj, techniciensListe: listeTechs },
+        reglages: reglages, supprimes: sup
+      },
+      listeRecue: listeRecue, reglagesRecus: reglagesRecus, stats: stats
+    };
+  }
+
+  /* ---------- 3. Mise à jour de cet appareil ---------- */
+  async function appliquerSynchro(res, loc) {
+    const f = res.fichier;
+    const archives = Store.get(CLE_ARCHIVES, {}) || {};
+    const garder = (r) => !(archives[r.id] && String(archives[r.id]) >= String(r.maj || ''));
+    const pourAppareil = f.rapports.filter(garder);
+    const avant = new Map(loc.rapports.map(r => [r.id, r]));
+    const garde = new Set(pourAppareil.map(r => r.id));
+    if (typeof RapportDB !== 'undefined') {
+      for (const r of pourAppareil) {
+        const a = avant.get(r.id);
+        if (!a || String(a.maj || '') !== String(r.maj || '')) await RapportDB.sauverRapport(r);
+      }
+      for (const r of loc.rapports) if (!garde.has(r.id)) await RapportDB.supprimerRapport(r.id);
+    }
+    const tri = (a, b) => String(b.maj || b.cree || '') > String(a.maj || a.cree || '') ? 1 : -1;
+    const base = typeof RapportDB !== 'undefined' && RapportDB.estOuverte && RapportDB.estOuverte();
+    const listeTech = pourAppareil.slice().sort(tri);
+    if (!Store.set('sav3.rapports', base ? listeTech.map(sansPhotos) : listeTech)) Store.set('sav3.rapports', listeTech.map(sansPhotos));
+    // rapport en cours du technicien
+    const courantId = RSAV ? (Store.get('sav3.rapport', null) || {}).id : R.id;
+    const nvTech = pourAppareil.find(r => r.id === courantId);
+    if (!RSAV) {
+      if (nvTech && String(nvTech.maj || '') !== String(R.maj || '')) R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(nvTech)));
+      else if (!nvTech && !vide(R)) R = nouvelleIntervention();          // supprimé sur l'autre appareil
+      Store.set('sav3.rapport', R) || Store.set('sav3.rapport', sansPhotos(R));
+    } else if (courantId && nvTech) {
+      Store.set('sav3.rapport', sansPhotos(nvTech));
+    }
+    // fiches du responsable SAV
+    const fiches = f.fiches.slice().sort(tri).slice(0, 80);
+    Store.set('sav3.fiches', fiches);
+    const courantFicheId = RSAV ? R.id : (Store.get('sav3.fiche', null) || {}).id;
+    const nvFiche = fiches.find(x => x.id === courantFicheId);
+    if (RSAV) {
+      if (nvFiche && String(nvFiche.maj || '') !== String(R.maj || '')) R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(nvFiche)));
+      else if (!nvFiche && !vide(R)) R = nouvelleIntervention();
+      Store.set('sav3.fiche', R);
+    } else if (nvFiche) Store.set('sav3.fiche', nvFiche);
+    // techniciens du responsable SAV
+    Store.set(CLE_TECHS, f.techniciens);
+    // annuaire
+    Clients.fusionnerFiches(f.annuaire.fiches);
+    if (res.listeRecue && Array.isArray(f.annuaire.liste) && f.annuaire.liste.length) {
+      const liste = f.annuaire.liste.slice();
+      if (Array.isArray(f.annuaire.techniciensListe)) liste.techniciens = f.annuaire.techniciensListe;
+      if (await Clients.importer(liste)) Store.set('sav3.listeMaj', f.annuaire.listeMaj || '');
+    }
+    // réglages partagés (rôle et icône de cet appareil conservés)
+    if (res.reglagesRecus && f.reglages && f.reglages.valeurs) {
+      const propres = {};
+      CLES_REGLAGES_APPAREIL.forEach(k => { propres[k] = S[k]; });
+      S = Object.assign(fusion(settingsDefaut, f.reglages.valeurs), propres);
+      Store.set(K.settings, S);
+      try {
+        localStorage.setItem('sav3.reglagesMaj', JSON.stringify({ maj: f.reglages.maj || '', empreinte: empreinteTexte(JSON.stringify(reglagesPartages(S))) }));
+      } catch (e) { /* sans conséquence */ }
+    }
+    Store.set(CLE_SUPPRIMES, f.supprimes);
+    Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
+    rendreTout();
+  }
+
+  /* ---------- 4. Une synchronisation complète ----------
+     texte : contenu actuel du fichier commun ('' : il n'existe pas encore).
+     Renvoie { blob, resume } : le nouveau contenu du fichier et ce qui a changé. */
+  async function synchroniserAvec(texte, opts) {
+    let dist = {};
+    if (String(texte || '').trim()) {
+      try { dist = JSON.parse(texte); } catch (e) { throw new Error('Ce fichier n\'est pas un fichier de synchronisation lisible.'); }
+      if (!dist || (dist.type !== 'synchro-bfr' && !Array.isArray(dist.rapports))) throw new Error('Ce fichier n\'est pas un fichier de synchronisation BFR.');
+    }
+    const loc = await etatLocalSynchro(opts);
+    const res = fusionSynchro(loc, dist, opts);
+    await appliquerSynchro(res, loc);
+    const moi = appareilCourant(), quand = new Date().toISOString();
+    const autres = Object.keys(res.fichier.appareils || {}).filter(id => id !== moi.id).map(id => res.fichier.appareils[id]);
+    res.fichier.appareils[moi.id] = { nom: moi.nom, derniere: quand };
+    Store.set(CLE_SYNCHRO, { derniere: quand, avec: autres.map(a => a.nom).join(', ') });
+    const json = JSON.stringify(res.fichier);
+    return { blob: new Blob([json], { type: 'application/json' }), texte: json, resume: resumeSynchro(res), stats: res.stats };
+  }
+  function resumeSynchro(res) {
+    const st = res.stats, l = [];
+    const p = (n, un, plusieurs) => n + ' ' + (n > 1 ? plusieurs : un);
+    const r = st.rapports || {}, fi = st.fiches || {}, te = st.techniciens || {};
+    const recus = [];
+    if (r.ajoutes) recus.push(p(r.ajoutes, 'nouveau rapport', 'nouveaux rapports'));
+    if (r.modifies) recus.push(p(r.modifies, 'rapport mis à jour', 'rapports mis à jour'));
+    if (fi.ajoutes + fi.modifies) recus.push(p(fi.ajoutes + fi.modifies, 'fiche SAV', 'fiches SAV'));
+    if (te.ajoutes + te.modifies) recus.push(p(te.ajoutes + te.modifies, 'technicien', 'techniciens'));
+    if (st.annuaire && st.annuaire.recues) recus.push(p(st.annuaire.recues, 'fiche d\'annuaire', 'fiches d\'annuaire'));
+    if (res.listeRecue) recus.push('la liste clients');
+    if (res.reglagesRecus) recus.push('les réglages');
+    l.push(recus.length ? 'Reçu sur cet appareil : ' + recus.join(', ') + '.' : 'Rien de nouveau à recevoir.');
+    const supp = (r.supprimes || 0) + (fi.supprimes || 0) + (te.supprimes || 0);
+    if (supp) l.push(p(supp, 'élément supprimé', 'éléments supprimés') + ' ici (supprimé(s) sur l\'autre appareil).');
+    if (r.doublons) l.push(p(r.doublons, 'intervention en double retirée', 'interventions en double retirées') + ' (même fiche du SAV, restée vide).');
+    const envoyes = (r.envoyes || 0) + (fi.envoyes || 0) + (te.envoyes || 0);
+    l.push(envoyes ? p(envoyes, 'élément de cet appareil ajouté', 'éléments de cet appareil ajoutés') + ' au fichier commun.' : 'Le fichier commun avait déjà tout ce que contient cet appareil.');
+    return l;
+  }
+
+  /* ---------- Fichier commun : accès direct (PC : Chrome, Edge) ----------
+     Le fichier choisi une fois est retrouvé aux synchros suivantes. */
+  const FichierSynchro = {
+    memoire: null,
+    direct: function () { return typeof window.showOpenFilePicker === 'function' && !dansUnCadre(); },
+    base: function () {
+      return new Promise(res => {
+        try {
+          const rq = indexedDB.open('bfr-synchro', 1);
+          rq.onupgradeneeded = () => rq.result.createObjectStore('h');
+          rq.onsuccess = () => res(rq.result);
+          rq.onerror = () => res(null);
+        } catch (e) { res(null); }
+      });
+    },
+    lire: async function () {
+      if (this.memoire) return this.memoire;
+      const db = await this.base();
+      if (!db) return null;
+      return new Promise(res => {
+        try { const rq = db.transaction('h').objectStore('h').get('fichier'); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); } catch (e) { res(null); }
+      });
+    },
+    retenir: async function (h) {
+      this.memoire = h;
+      const db = await this.base();
+      if (!db) return;
+      try { db.transaction('h', 'readwrite').objectStore('h').put(h, 'fichier'); } catch (e) { /* gardé en mémoire */ }
+    },
+    oublier: async function () {
+      this.memoire = null;
+      const db = await this.base();
+      if (db) { try { db.transaction('h', 'readwrite').objectStore('h').delete('fichier'); } catch (e) { /* rien */ } }
+    },
+    autoriser: async function (h) {
+      const o = { mode: 'readwrite' };
+      if (h.queryPermission && (await h.queryPermission(o)) === 'granted') return true;
+      return !h.requestPermission || (await h.requestPermission(o)) === 'granted';
+    }
+  };
+  const TYPES_FICHIER_SYNCHRO = [{ description: 'Synchronisation BFR', accept: { 'application/json': ['.json'] } }];
+
+  /* Enregistrement du fichier commun sur téléphone : menu Partager (« Enregistrer dans
+     Fichiers » sur iPhone, Drive / OneDrive sur Android), sinon téléchargement. */
+  async function enregistrerFichierSynchro(blob) {
+    const fichier = new File([blob], NOM_SYNCHRO, { type: 'application/json' });
+    if (navigator.canShare && !dansUnCadre()) {
+      let peut = false;
+      try { peut = navigator.canShare({ files: [fichier] }); } catch (e) { peut = false; }
+      if (peut) {
+        try { await navigator.share({ files: [fichier], title: NOM_SYNCHRO }); return true; } catch (e) {
+          if (e && e.name === 'AbortError') return false;
+        }
+      }
+    }
+    return telecharger(blob, NOM_SYNCHRO);
+  }
+
+  /* ---------- Écran « Synchroniser » ---------- */
+  function texteDerniereSynchro() {
+    const i = Store.get(CLE_SYNCHRO, null);
+    return i && i.derniere ? 'Dernière : ' + Report.frDate(i.derniere.slice(0, 10)) + ' à ' + Report.heureFr(i.derniere) : 'Même contenu partout, sans doublon ni e-mail';
+  }
+  function feuilleSynchro() {
+    const info = Store.get(CLE_SYNCHRO, null);
+    const direct = FichierSynchro.direct();
+    const avecListe = Clients.utiliseListeImportee();
+    Ouvrir.ouvrir(null, `<div class="panel">
+      <div class="grab"></div><h3>Synchroniser PC ⇄ téléphone</h3>
+      <p class="sub">Un <strong>fichier commun</strong>, rangé dans un dossier que vos appareils voient tous
+        (OneDrive, iCloud Drive, Google Drive…), garde la même chose partout : rapports et photos, fiches SAV,
+        annuaire, techniciens, réglages. Pas d'e-mail, pas de serveur.</p>
+      <div class="sync-etat" id="syncEtat">${info && info.derniere
+        ? 'Dernière synchro de cet appareil : ' + esc(Report.frDate(info.derniere.slice(0, 10))) + ' à ' + esc(Report.heureFr(info.derniere)) + (info.avec ? ' (fichier partagé avec : ' + esc(info.avec) + ')' : '')
+        : 'Cet appareil n\'a jamais été synchronisé.'}</div>
+      <div id="syncActions"></div>
+      ${avecListe ? `<label class="agreement" style="margin-top:12px"><input type="checkbox" id="syncListe" checked>
+        <span>Inclure la liste clients importée (à ne ranger que dans un dossier de confiance, ex. votre OneDrive professionnel)</span></label>` : ''}
+      <div id="syncResultat" class="sync-resultat" hidden></div>
+      <details class="sync-aide"><summary>Comment faire ?</summary>
+        <ol class="liste" style="font-size:13.5px">
+          <li><strong>Première fois</strong>, sur l'appareil qui a le plus de données : « Créer le fichier commun » et rangez-le dans votre OneDrive (ou iCloud Drive, Google Drive).</li>
+          <li><strong>Sur le PC</strong> (Chrome ou Edge) : « Synchroniser maintenant ». L'application relit et réécrit elle-même le fichier.</li>
+          <li><strong>Sur le téléphone</strong> : « Ouvrir le fichier commun » (dans Fichiers → OneDrive…), puis « Enregistrer le fichier commun »
+            au <em>même endroit</em> en le remplaçant (iPhone : Enregistrer dans Fichiers → même dossier → Remplacer).</li>
+          <li>Synchronisez l'appareil où vous avez travaillé, puis l'autre : ils ont alors exactement la même chose, sans doublon.</li>
+        </ol>
+        <p class="small">Bluetooth : une application web ne peut pas l'utiliser sur iPhone, et Windows n'envoie pas de fichier à un iPhone par Bluetooth ;
+          le dossier partagé fait le même travail. Sur Android, le menu Partager propose aussi « Partage à proximité ».</p>
+      </details>
+      <button class="btn grey wide" style="margin-top:12px" data-a="fermer">Fermer</button></div>`, async (panneau) => {
+      const zone = $('#syncActions', panneau), resultat = $('#syncResultat', panneau);
+      let fichierPret = null;
+      const opts = () => ({ liste: !$('#syncListe', panneau) || $('#syncListe', panneau).checked });
+      const afficher = (lignes, erreur) => {
+        resultat.hidden = false;
+        resultat.classList.toggle('erreur', !!erreur);
+        resultat.innerHTML = lignes.map(l => '<p>' + esc(l) + '</p>').join('');
+        const i2 = Store.get(CLE_SYNCHRO, null);
+        if (i2 && i2.derniere) $('#syncEtat', panneau).textContent = 'Dernière synchro de cet appareil : ' + Report.frDate(i2.derniere.slice(0, 10)) + ' à ' + Report.heureFr(i2.derniere) + (i2.avec ? ' (fichier partagé avec : ' + i2.avec + ')' : '');
+      };
+      const occupe = async (txt, travail) => {
+        afficherChargement(txt);
+        try { return await travail(); } catch (e) { console.error('Synchro :', e); afficher([e && e.message ? e.message : 'Synchronisation impossible.'], true); return null; } finally { masquerChargement(); }
+      };
+      const rendreActions = async () => {
+        if (direct) {
+          const h = await FichierSynchro.lire();
+          zone.innerHTML = h ? `<div class="sync-fichier">${(ICO.fileText && ICO.fileText(16)) || ''} Fichier commun : <strong>${esc(h.name || NOM_SYNCHRO)}</strong></div>
+              <button class="btn or wide" data-sync="maintenant">${(ICO.sync && ICO.sync(16)) || ''} Synchroniser maintenant</button>
+              <div class="btnrow" style="margin-top:8px"><button class="btn ghost" data-sync="choisir">Choisir un autre fichier</button></div>`
+            : `<button class="btn or wide" data-sync="choisir">Choisir le fichier commun</button>
+              <button class="btn ghost wide" style="margin-top:8px" data-sync="creer">Créer le fichier commun</button>
+              <p class="small">Choisissez le fichier « ${NOM_SYNCHRO} » déjà créé par un autre appareil, ou créez-le ici.</p>`;
+        } else {
+          zone.innerHTML = `<button class="btn or wide" data-sync="ouvrir">1. Ouvrir le fichier commun</button>
+            <button class="btn wide" style="margin-top:8px" data-sync="enregistrer"${fichierPret ? '' : ' disabled'}>2. Enregistrer le fichier commun</button>
+            <button class="btn ghost wide" style="margin-top:8px" data-sync="creer">Créer le fichier commun (première fois)</button>
+            <input type="file" id="syncFichier" accept=".json,application/json" hidden>`;
+        }
+      };
+      await rendreActions();
+      const synchroDirecte = async (h, nouveau) => {
+        const fait = await occupe('Synchronisation…', async () => {
+          if (!(await FichierSynchro.autoriser(h))) throw new Error('Accès au fichier refusé.');
+          const texte = nouveau ? '' : await (await h.getFile()).text();
+          const r = await synchroniserAvec(texte, opts());
+          const w = await h.createWritable();
+          await w.write(r.blob); await w.close();
+          return r;
+        });
+        if (fait) { afficher(fait.resume.concat(['Fichier commun à jour.'])); toast('Synchronisation terminée', 3000); }
+      };
+      panneau.addEventListener('change', async (ev) => {
+        if (ev.target.id !== 'syncFichier' || !ev.target.files[0]) return;
+        const fic = ev.target.files[0];
+        ev.target.value = '';
+        const fait = await occupe('Synchronisation…', async () => synchroniserAvec(await fic.text(), opts()));
+        if (!fait) return;
+        fichierPret = fait.blob;
+        await rendreActions();
+        afficher(fait.resume.concat(['Étape 2 : enregistrez le fichier commun au même endroit, en remplaçant l\'ancien.']));
+      });
+      panneau.addEventListener('click', async (ev) => {
+        const b = ev.target.closest('[data-sync]');
+        if (!b) return;
+        const a = b.dataset.sync;
+        if (a === 'ouvrir') { $('#syncFichier', panneau).click(); return; }
+        if (a === 'enregistrer') {
+          if (!fichierPret) return;
+          if (await enregistrerFichierSynchro(fichierPret)) toast('Fichier commun enregistré', 3000);
+          return;
+        }
+        if (a === 'maintenant') { const h = await FichierSynchro.lire(); if (h) await synchroDirecte(h, false); return; }
+        if (a === 'choisir') {
+          let h;
+          try { [h] = await window.showOpenFilePicker({ types: TYPES_FICHIER_SYNCHRO, multiple: false }); } catch (e) { return; }
+          await FichierSynchro.retenir(h);
+          await rendreActions();
+          await synchroDirecte(h, false);
+          return;
+        }
+        if (a === 'creer') {
+          if (direct) {
+            let h;
+            try { h = await window.showSaveFilePicker({ suggestedName: NOM_SYNCHRO, types: TYPES_FICHIER_SYNCHRO }); } catch (e) { return; }
+            await FichierSynchro.retenir(h);
+            await rendreActions();
+            await synchroDirecte(h, true);
+          } else {
+            const fait = await occupe('Préparation du fichier…', async () => synchroniserAvec('', opts()));
+            if (!fait) return;
+            fichierPret = fait.blob;
+            await rendreActions();
+            afficher(['Fichier commun prêt : touchez « 2. Enregistrer le fichier commun » et rangez-le dans votre OneDrive, iCloud Drive ou Google Drive.']);
+          }
+        }
+      });
+    });
   }
 
   /* Réglages d'équipe : tout ce qui est commun aux techniciens (adresses d'envoi,
@@ -15951,7 +16904,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         ${f('mail.objet', 'Objet du mail')}
         <label style="font-size:12.5px;font-weight:600">Corps du mail</label>
         <textarea id="setCorps" rows="8" style="width:100%">${esc(S.mail.corps || Report.defaultCorpsMail())}</textarea>
-        <p class="small">Variables : {{numero}} {{client}} {{lieu}} {{contact}} {{date}} {{machine}} {{serie}} {{technicien}} {{societe}} {{duree}}</p>
+        <p class="small">Variables : {{numero}} {{client}} {{lieu}} {{contact}} {{date}} {{machine}} {{serie}} {{technicien}} {{societe}} {{duree}} {{pause}} {{nbDemandes}} {{demandes}}</p>
       </div>
 
       <div class="card"><h2>Canevas du rapport (avancé)</h2>
@@ -17049,7 +18002,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       if (vus.has(k)) return false;
       vus.add(k);
       return true;
-    }).map(x => ({ nom: String(x.nom).trim(), fonction: x.fonction || '', site: x.site || '', tel: x.tel || '', email: x.email || '' }));
+    }).map(x => ({ nom: String(x.nom).trim(), fonction: x.fonction || '', site: x.site || '', tel: x.tel || '', email: x.email || '', maj: x.maj || '' }));
   }
   /* Sites connus (orthographe de la première saisie ; « blyes » et « Blyes » vont ensemble). */
   function sitesTechniciens(liste) {
@@ -17084,6 +18037,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     const avant = l.find(x => cleNom(x.nom) === cleNom(nom)) || {};
     const fiche = { nom: nom };
     CHAMPS_TECH.forEach(k => { fiche[k] = String(t[k] || '').trim() || avant[k] || ''; });
+    const change = !avant.nom || CHAMPS_TECH.some(k => fiche[k] !== (avant[k] || ''));
+    fiche.maj = change ? new Date().toISOString() : (avant.maj || '');
     Store.set(CLE_TECHS, [fiche].concat(l.filter(x => cleNom(x.nom) !== cleNom(nom))).slice(0, 300));
   }
   /* Modification depuis « Mes techniciens » : la fiche remplace l'ancienne à sa place
@@ -17091,6 +18046,9 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   function ecrireTechnicien(ancienNom, t) {
     const l = listeTechniciens();
     const i = ancienNom ? l.findIndex(x => cleNom(x.nom) === cleNom(ancienNom)) : -1;
+    if (t) t.maj = new Date().toISOString();
+    // supprimé ou renommé : l'ancien nom disparaît aussi des autres appareils à la synchro
+    if (ancienNom && (!t || cleNom(t.nom) !== cleNom(ancienNom))) noterSuppression('t', cleNom(ancienNom));
     if (!t) { if (i >= 0) l.splice(i, 1); }
     else if (i >= 0) l[i] = t;
     else l.unshift(t);
@@ -17473,6 +18431,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
           if (id === R.id) { toast('C\'est la fiche en cours : préparez d\'abord une nouvelle fiche', 3500); return; }
           if (!(await Dialogue.confirmer('Supprimer cette fiche préparée ?', { ok: 'Supprimer', danger: true }))) return;
           Store.set(K.rapports, Store.get(K.rapports, []).filter(x => x && x.id !== id));
+          noterSuppression('f', id);
           panneau.closest('.sheet').remove();
           feuilleFichesPreparees();
         }
@@ -17536,6 +18495,9 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     const deja = Fiche.dejaCreee(f.id);
     const type = Report.TYPES_INTERVENTION[f.type];
     const ligne = (lib, val) => val ? `<div><span>${esc(lib)}</span><strong>${esc(val)}</strong></div>` : '';
+    const gens = personnesFiche(f);
+    const moiDefaut = gens.length ? moiDansFiche(f) : -1;
+    let moiChoisi = moiDefaut;
     Ouvrir.ouvrir(null, `<div class="panel">
       <div class="grab"></div><h3>Fiche d'intervention reçue</h3>
       <p class="sub">${f.par && f.par.nom ? 'Préparée par ' + esc(f.par.nom) + (f.par.fonction ? ' (' + esc(f.par.fonction) + ')' : '') : 'Préparée par le SAV'}${f.cree ? ' le ' + esc(Report.frDate(f.cree.slice(0, 10))) + ' à ' + esc(Report.heureFr(f.cree)) : ''}</p>
@@ -17550,6 +18512,10 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         ${(f.techniciens || []).map(t => ligne('Avec', texteTechnicien(t))).join('')}
         ${ligne('Langue du rapport', f.langue && typeof I18N !== 'undefined' ? 'français + ' + I18N.natif(f.langue) : '')}
       </div></div>
+      ${gens.length ? `<div class="card fiche-moi"><h2>Vous êtes</h2>
+        <div class="fm-puces">${gens.map((t, k) => `<button type="button" class="fm-puce${k === moiDefaut ? ' on' : ''}" data-moi="${k}">${esc(t.nom)}</button>`).join('')}
+          <button type="button" class="fm-puce${moiDefaut < 0 ? ' on' : ''}" data-moi="-1">Quelqu'un d'autre</button></div>
+        <p class="small">Les autres personnes de la fiche seront vos collègues sur site.</p></div>` : ''}
       ${(f.pieces || []).length ? `<div class="card"><h2>Pièces à emporter</h2>
         <ul class="fiche-pieces">${f.pieces.map(p => `<li><strong>${esc(p.quantite || 1)} ×</strong> ${esc(p.denomination || '')}${p.reference ? ' <span class="small">réf. ' + esc(p.reference) + '</span>' : ''}</li>`).join('')}</ul></div>` : ''}
       ${f.consignes ? `<div class="sticky-note fiche-consignes"><strong>Consignes</strong><br>${esc(f.consignes).replace(/\n/g, '<br>')}</div>` : ''}
@@ -17569,16 +18535,42 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
           toast(ok ? 'Fiche copiée : collez-la dans l\'application (Menu → Recevoir une fiche)' : 'Copie impossible', 4000);
           return;
         }
+        const bMoi = ev.target.closest('[data-moi]');
+        if (bMoi) {
+          moiChoisi = +bMoi.dataset.moi;
+          $$('[data-moi]', panneau).forEach(x => x.classList.toggle('on', x === bMoi));
+          return;
+        }
         if (!ev.target.closest('[data-a="fiche-creer"]')) return;
         panneau.closest('.sheet').remove();
-        await creerDepuisFiche(f);
+        await creerDepuisFiche(f, moiChoisi);
       });
     });
   }
 
   /* Nouvelle intervention pré-remplie avec la fiche ; l'intervention en cours est
      conservée dans l'historique. */
-  async function creerDepuisFiche(f) {
+  /* Personnes nommées dans la fiche : le destinataire d'abord, puis les techniciens sur site. */
+  function personnesFiche(f) {
+    return [f.pour || {}].concat(f.techniciens || []).filter(t => t && String(t.nom || '').trim());
+  }
+  /* Qui ouvre la fiche ? Celui dont le nom, l'e-mail ou le téléphone correspond à « Mes
+     informations » ; sinon le destinataire (la fiche lui est adressée). */
+  function moiDansFiche(f) {
+    const moi = { nom: Report.nomComplet(S.technicien), email: S.technicien.email, tel: S.technicien.tel };
+    const i = personnesFiche(f).findIndex(t => Report.memePersonne(t, moi));
+    return i >= 0 ? i : 0;
+  }
+  /* « Thomas BERNARD » → prénom Thomas, nom BERNARD (le nom est en capitales) ;
+     sans capitales : le premier mot est le prénom. */
+  function decouperNom(n) {
+    const mots = String(n || '').trim().split(/\s+/).filter(Boolean);
+    const maj = mots.filter(m => m.length > 1 && m === m.toUpperCase() && /[A-ZÀ-Ý]/.test(m));
+    if (maj.length && maj.length < mots.length) return { prenom: mots.filter(m => maj.indexOf(m) < 0).join(' '), nom: maj.join(' ') };
+    return { prenom: mots[0] || '', nom: mots.slice(1).join(' ') };
+  }
+
+  async function creerDepuisFiche(f, moiIdx) {
     if (!rapportVierge(R)) {
       const enCours = R.chrono && R.chrono.debut && !R.chrono.fin;
       const q = enCours
@@ -17586,6 +18578,19 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         : 'L\'intervention N° ' + (R.numero || '—') + ' reste dans l\'historique. Créer l\'intervention de la fiche ?';
       if (!(await Dialogue.confirmer(q, { ok: 'Créer' }))) return;
       sauver(true);
+    }
+    const gens = personnesFiche(f);
+    if (typeof moiIdx !== 'number') moiIdx = moiDansFiche(f);
+    const moiFiche = moiIdx >= 0 ? gens[moiIdx] : null;
+    /* « Mes informations » pas encore remplies : elles le sont avec la fiche de la
+       personne choisie (à vérifier dans la fenêtre qui s'ouvre ensuite). */
+    let prerempli = false;
+    if (moiFiche && !Report.nomComplet(S.technicien)) {
+      const dn = decouperNom(moiFiche.nom);
+      S.technicien.prenom = dn.prenom; S.technicien.nom = dn.nom;
+      ['fonction', 'tel', 'email'].forEach(k => { if (moiFiche[k] && !S.technicien[k]) S.technicien[k] = moiFiche[k]; });
+      Store.set(K.settings, S);
+      prerempli = true;
     }
     const c = f.client || {};
     const r = nouvelleIntervention();
@@ -17611,15 +18616,15 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     const ms = (f.machines || []).filter(m => m && (m.designation || m.modele || m.serie));
     if (ms.length) r.machines = ms.map(m => ({ id: uid('m'), designation: m.designation || '', modele: m.modele || '', serie: m.serie || '' }));
     r.machine.designation = r.machines[0].designation; r.machine.modele = r.machines[0].modele; r.machine.serie = r.machines[0].serie;
-    /* Collègues sur site : le destinataire et les techniciens de la fiche, sauf moi
-       (un collègue en copie de l'e-mail ouvre la même fiche : le destinataire devient
-       alors son collègue). Identité pas encore saisie : le destinataire, c'est moi. */
-    const moi = String(Report.nomComplet(S.technicien) || '').trim().toLowerCase();
-    const vus = new Set([moi]);
-    [f.pour || {}].concat(f.techniciens || []).forEach((t, k) => {
-      const n = String((t && t.nom) || '').trim();
-      if (!n || vus.has(n.toLowerCase()) || (!moi && k === 0)) return;
-      vus.add(n.toLowerCase());
+    /* Collègues sur site : les personnes de la fiche, sauf moi (celle choisie à
+       l'ouverture, et quiconque a mon nom, mon e-mail ou mon téléphone). Un collègue en
+       copie de l'e-mail ouvre la même fiche : le destinataire devient son collègue. */
+    const moi = { nom: Report.nomComplet(S.technicien), email: S.technicien.email, tel: S.technicien.tel };
+    const pris = [];
+    gens.forEach((t, k) => {
+      const n = String(t.nom).trim();
+      if (k === moiIdx || Report.memePersonne(t, moi) || pris.some(x => Report.memePersonne(x, t))) return;
+      pris.push(t);
       r.techniciens.push({ id: uid('t'), nom: n, fonction: t.fonction || 'Technicien SAV', tel: t.tel || '', email: t.email || '', principal: false });
     });
     r.pieces = (f.pieces || []).map(p => {
@@ -17640,7 +18645,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     rendreTout();
     window.scrollTo(0, 0);
     toast('Intervention créée depuis la fiche — N° ' + R.numero, 3500);
-    if (!Report.nomComplet(S.technicien)) setTimeout(() => feuilleIdentite(true), 600);
+    if (prerempli || !Report.nomComplet(S.technicien)) setTimeout(() => feuilleIdentite(true), 600);
   }
 
   /* Menu → Recevoir une fiche : coller le lien reçu (iPhone, application installée). */
@@ -17681,6 +18686,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <button class="menu-item" data-a="nouveau"><span class="ico">${(ICO.plus && ICO.plus(18)) || ''}</span><span>Nouvelle fiche d'intervention<small>La fiche en cours reste dans les fiches préparées</small></span></button>
       <button class="menu-item" data-a="historique"><span class="ico">${(ICO.folder && ICO.folder(18)) || ''}</span><span>Fiches préparées (${liste.length})<small>Rouvrir, modifier, renvoyer</small></span></button>
       <button class="menu-item" data-a="techniciens"><span class="ico">${(ICO.users && ICO.users(18)) || ''}</span><span>Mes techniciens (${listeTechniciens().length})<small>Votre liste, rangée par site : ajouter, modifier, retirer</small></span></button>
+      <button class="menu-item" data-a="synchro"><span class="ico">${(ICO.sync && ICO.sync(18)) || ''}</span><span>Synchroniser PC ⇄ téléphone<small>${esc(texteDerniereSynchro())}</small></span></button>
       <button class="menu-item" data-a="identite"><span class="ico">${(ICO.user && ICO.user(18)) || ''}</span><span>Mes informations<small>${esc(Report.nomComplet(S.technicien) || 'nom, téléphone, e-mail à renseigner')}</small></span></button>
       <button class="menu-item" data-a="annuaire"><span class="ico">${(ICO.users && ICO.users(18)) || ''}</span><span>Annuaire clients<small>Consulter, modifier ou ajouter un client</small></span></button>
       <button class="menu-item" data-a="reglages"><span class="ico">${(ICO.gear && ICO.gear(18)) || ''}</span><span>Réglages<small>Rôle, adresse de l'application, société</small></span></button>
@@ -17697,6 +18703,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <button class="menu-item" data-a="actualiser"><span class="ico">${(ICO.clock && ICO.clock(18)) || ''}</span><span>Actualiser l'application<small>Vider le cache et forcer la dernière version</small></span></button>
       <button class="menu-item" data-a="nouveau"><span class="ico">${(ICO.plus && ICO.plus(18)) || ''}</span><span>Nouvelle intervention<small>Le rapport en cours reste dans l'historique</small></span></button>
       <button class="menu-item" data-a="historique"><span class="ico">${(ICO.folder && ICO.folder(18)) || ''}</span><span>Rapports enregistrés (${liste.length})</span></button>
+      <button class="menu-item" data-a="synchro"><span class="ico">${(ICO.sync && ICO.sync(18)) || ''}</span><span>Synchroniser PC ⇄ téléphone<small>${esc(texteDerniereSynchro())}</small></span></button>
       <button class="menu-item" data-a="export"><span class="ico">${(ICO.package && ICO.package(18)) || ''}</span><span>Exporter la sauvegarde (JSON)</span></button>
       <button class="menu-item" data-a="import"><span class="ico">${(ICO.download && ICO.download(18)) || ''}</span><span>Importer une sauvegarde</span></button>
       <button class="menu-item" data-a="recevoir-fiche"><span class="ico">${(ICO.mail && ICO.mail(18)) || ''}</span><span>Recevoir une fiche<small>Coller le lien d'une fiche d'intervention reçue par e-mail</small></span></button>
@@ -17716,6 +18723,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         else if (a === 'identite') feuilleIdentite();
         else if (a === 'annuaire') feuilleAnnuaireClients();
         else if (a === 'techniciens') feuilleTechniciens();
+        else if (a === 'synchro') feuilleSynchro();
         else if (a === 'sms-arrivee') feuilleSMSArrivee();
         else if (a === 'icones') feuilleIcones();
         else if (a === 'reglages') feuilleReglages();
@@ -17913,6 +18921,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
           if (id === R.id) { toast('C\'est le rapport en cours : créez d\'abord une nouvelle intervention', 4000); return; }
           if (!(await Dialogue.confirmer('Supprimer définitivement ce rapport et ses photos ?', { ok: 'Supprimer', danger: true }))) return;
           if (typeof RapportDB !== 'undefined') await RapportDB.supprimerRapport(id);
+          noterSuppression('r', id);              // la synchro le retire aussi des autres appareils
           Store.set(K.rapports, Store.get(K.rapports, []).filter(x => x.id !== id));
           liste = liste.filter(x => x.id !== id);
           afficher();
@@ -17962,6 +18971,10 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     if (!oui) return;
     const ids = new Set(anciens.map(r => r.id));
     for (const id of ids) { if (typeof RapportDB !== 'undefined') await RapportDB.supprimerRapport(id); }
+    // ménage : retirés de CET appareil seulement (ils restent dans le fichier de synchro)
+    const archives = Store.get(CLE_ARCHIVES, {}) || {};
+    ids.forEach(id => { archives[id] = new Date().toISOString(); });
+    Store.set(CLE_ARCHIVES, archives);
     Store.set(K.rapports, Store.get(K.rapports, []).filter(x => !ids.has(x.id)));
     toast(ids.size + ' rapport(s) supprimé(s) de ce téléphone', 3500);
   }
@@ -17983,11 +18996,13 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <p class="sub">Puis quatre gestes, dans l'ordre de l'intervention.</p>
       <ol class="liste" style="font-size:14px">
         <li><strong>Démarrer</strong> — appuyez sur « Démarrer l'intervention » en haut : l'heure de début est enregistrée. Pause possible (repas, attente pièce) ; une pause le soir reprise le lendemain ouvre une nouvelle journée.</li>
-        <li><strong>Ajouter un évènement</strong> — <em>Travail réalisé</em> (ce que vous avez fait, avec son résultat), <em>Constat</em> (ce que vous avez observé, avec sa priorité) ou <em>Formation</em> (opérateurs formés : programme, évaluation, signature de chacun). Texte écrit ou dicté, photo annotée au doigt.</li>
+        <li><strong>Ajouter un évènement</strong> — <em>Travail réalisé</em> (ce que vous avez fait, avec son résultat), <em>Constat</em> (ce que vous avez observé, avec sa priorité), <em>Demande client</em> (devis de pièces ou d'intervention, audit, modification… avec le demandeur et le délai souhaité) ou <em>Formation</em> (opérateurs formés : programme, évaluation, signature de chacun). Texte écrit ou dicté, photo annotée au doigt.</li>
         <li><strong>Point client</strong> — en fin d'intervention, expliquez le déroulé puis faites signer le client sur l'écran.</li>
         <li><strong>Soumettre le rapport</strong> — le PDF (et la version Word) partent par e-mail au client et au responsable SAV. Vos nom et coordonnées figurent dans le bloc de signature.</li>
       </ol>
-      <p class="small"><strong>Fiche préparée par le SAV :</strong> touchez le lien de l'e-mail, puis « Créer l'intervention » : tout est déjà rempli. Pour chaque pièce préparée, indiquez « Laissée sur site » ou « Rapportée ».
+      <p class="small"><strong>Heures :</strong> une pause oubliée se rattrape dans <em>Ajuster</em> (champ « Pause », en minutes) ; elle est déduite et imprimée à côté des horaires.</p>
+      <p class="small"><strong>PC et téléphone :</strong> Menu → <em>Synchroniser PC ⇄ téléphone</em>. Un fichier commun rangé dans votre OneDrive / iCloud Drive / Google Drive garde la même chose sur les deux, sans doublon et sans e-mail.</p>
+      <p class="small"><strong>Fiche préparée par le SAV :</strong> touchez le lien de l'intervention » : tout est déjà rempli. Pour chaque pièce préparée, indiquez « Laissée sur site » ou « Rapportée ».
         iPhone avec l'application sur l'écran d'accueil : « Copier la fiche », puis Menu → Recevoir une fiche.</p>`}
       <div class="sep"></div>
       <p class="small"><strong>Client étranger :</strong> dans <em>Client &amp; machine</em>, cochez « Traduire le rapport dans la langue du client » et choisissez la langue (anglais, allemand, néerlandais, espagnol, italien, portugais). Le mail part alors avec <strong>deux rapports</strong> : le français et la version traduite. La langue est retenue pour ce client. Un appui sur « Préparer la langue sur ce téléphone » (au bureau, en Wi-Fi) rend la traduction disponible même hors connexion.</p>
@@ -18065,6 +19080,7 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       else if (a === 'cloturer-retour-reel') feuilleTrajet(true);
       else if (a === 'ajouter-ev') ajouterEvenement();
       else if (a === 'ajouter-formation') ajouterEvenement('formation');
+      else if (a === 'ajouter-demande') ajouterEvenement('demande');
       else if (a === 'editer-client') feuilleClient();
       else if (a === 'sms-arrivee') feuilleSMSArrivee();
       else if (a === 'ajouter-piece') feuillePiece();
@@ -18178,6 +19194,8 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       return todayISO(d) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     };
     if (!Array.isArray(R.jours)) R.jours = [];
+    // pause de la journée unique : celle notée avec le chrono (bouton Pause), en minutes
+    const pauseNotee = c.debut ? Report.jourDepuisChrono(c, c.fin || null).pauseMinutes : 0;
 
     function recalculerJour(j) {
       if (j.debut && j.fin) {
@@ -18241,7 +19259,12 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <div id="blocChronoUnique" ${multi ? 'hidden' : ''}>
         <div class="field"><label>Début sur site</label><input type="datetime-local" id="ajDebut" value="${val(c.debut)}"></div>
         <div class="field"><label>Fin sur site</label><input type="datetime-local" id="ajFin" value="${val(c.fin)}"></div>
-        <p class="small">${(c.pauses || []).length} pause(s) enregistrée(s), déduites du temps sur site.</p>
+        <div class="grid2">
+          <div class="field"><label>Pause (min)</label><input type="number" min="0" step="5" inputmode="numeric" id="ajPause" value="${pauseNotee}"></div>
+          <div class="field"><label>Durée sur site</label><input type="text" readonly id="ajDuree" value="" style="background:#f1f5f9;font-weight:600"></div>
+        </div>
+        <p class="small" id="ajPauseNote">Repas, attente… : la pause est déduite de la durée sur site.${(c.pauses || []).length
+          ? ' Notée avec le chrono : ' + esc(c.pauses.map(x => Report.heureFr(x.d) + '–' + (x.f ? Report.heureFr(x.f) : '…')).join(', ')) + '.' : ''}</p>
       </div>
       <div id="blocMultiJours" ${multi ? '' : 'hidden'}>
         <p class="small">Saisissez les horaires et temps de pause pour chaque journée. Les heures cumulées sont calculées automatiquement.</p>
@@ -18257,6 +19280,19 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         <button class="btn" data-a="ok-ajust">Enregistrer</button></div></div>`, (panneau) => {
 
       rafraichirJoursDOM(panneau);
+
+      /* Journée unique : durée recalculée à chaque saisie (début, fin, pause). */
+      const majDureeUnique = () => {
+        const d = $('#ajDebut', panneau).value, f = $('#ajFin', panneau).value;
+        const pm = Math.max(0, parseFloat($('#ajPause', panneau).value) || 0);
+        const champ = $('#ajDuree', panneau);
+        if (!d || !f) { champ.value = '—'; return; }
+        const ms = new Date(f) - new Date(d) - pm * 60000;
+        champ.value = ms > 0 ? (Report.formatDuree(ms) + ' (' + Report.dureeDecimale(ms) + ' h)') : 'pause trop longue';
+        champ.style.color = ms > 0 ? '' : '#b91c1c';
+      };
+      ['#ajDebut', '#ajFin', '#ajPause'].forEach(id => { const el = $(id, panneau); if (el) el.addEventListener('input', majDureeUnique); });
+      majDureeUnique();
 
       const caseMulti = $('#ajMultiJours', panneau);
       const blocMulti = $('#blocMultiJours', panneau);
@@ -18349,8 +19385,12 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         if (e.target.closest('[data-a="ok-ajust"]')) {
           if (!R.multiJours) {
             const d = $('#ajDebut', panneau).value, f = $('#ajFin', panneau).value;
+            const pm = Math.max(0, Math.round(parseFloat($('#ajPause', panneau).value) || 0));
+            if (d && f && new Date(f) <= new Date(d)) { toast('La fin doit être après le début'); return; }
+            if (d && f && pm * 60000 >= new Date(f) - new Date(d)) { toast('La pause dépasse le temps sur site'); return; }
             R.chrono.debut = d ? new Date(d).toISOString() : null;
             R.chrono.fin = f ? new Date(f).toISOString() : null;
+            appliquerPauseUnique(R.chrono, pm);
           } else {
             R.jours.forEach(recalculerJour);
           }
@@ -18856,6 +19896,9 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     get rapport() { return R; }, get reglages() { return S; },
     Fiche: Fiche, lienFiche: lienFiche,
     mailFiche: async () => mailFiche(Fiche.depuis(R), await lienFiche(), 'Fiche'),
+    // synchronisation (tests) : contenu du fichier commun en texte
+    synchro: { avec: async (texte, opts) => { const r = await synchroniserAvec(texte, opts); return { texte: r.texte, resume: r.resume, stats: r.stats }; },
+      fusion: fusionSynchro, FichierSynchro: FichierSynchro },
     sauver: sauver, planifier: planifier,
     pdf: pdf, docx: docx, rendreTout: rendreTout, toast: toast,
     destinatairesMail: destinatairesMail, destinatairesSAV: destinatairesSAV, destinatairesClient: destinatairesClient, destinataires: destinataires,
@@ -18868,5 +19911,5 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   };
 })();
 </script>
-<script>window.SAV_VERSION="5bd6d229eb";window.SAV_DATE="29/10/2026";</script></body>
+<script>window.SAV_VERSION="5ff0185050";window.SAV_DATE="17/12/2026";</script></body>
 </html>

@@ -151,9 +151,44 @@
     return { id: id, serie: serie, designation: nom, libelle: libelle, court: court };
   }
 
+  /* ---------- Même personne ? ----------
+     « René TISSOT », « TISSOT René », « rene tissot » : même nom (accents, casse,
+     ordre des mots et ponctuation ignorés). Même e-mail, ou même numéro de téléphone
+     (9 derniers chiffres) : même personne aussi. */
+  function cleNomPersonne(n) {
+    return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
+  }
+  function memePersonne(a, b) {
+    a = a || {}; b = b || {};
+    const ka = cleNomPersonne(a.nom), kb = cleNomPersonne(b.nom);
+    if (ka && kb && ka === kb) return true;
+    const ea = String(a.email || '').trim().toLowerCase(), eb = String(b.email || '').trim().toLowerCase();
+    if (ea && eb && ea === eb) return true;
+    const ta = String(a.tel || '').replace(/\D/g, '').slice(-9), tb = String(b.tel || '').replace(/\D/g, '').slice(-9);
+    return ta.length === 9 && ta === tb;
+  }
+  /* Collègues du rapport : les techniciens non principaux, jamais l'auteur lui-même
+     (une fiche du SAV ouverte par son destinataire le mettait en collègue de lui-même). */
+  function collegues(i, s) {
+    const liste = (i && Array.isArray(i.techniciens)) ? i.techniciens : [];
+    const t = (s && s.technicien) || {};
+    const moi = { nom: nomTechnicien(i, s), email: t.email, tel: t.tel };
+    const principal = liste.find(x => x && x.principal);
+    const vus = new Set();
+    return liste.filter(x => {
+      if (!x || x.principal || !valeur(x.nom) || memePersonne(x, moi) || (principal && memePersonne(x, principal))) return false;
+      const k = cleNomPersonne(x.nom);
+      if (vus.has(k)) return false;
+      vus.add(k);
+      return true;
+    });
+  }
+
   function listeTechniciens(i, s) {
     if (i && Array.isArray(i.techniciens) && i.techniciens.length > 0) {
-      const valides = i.techniciens.filter(t => t && valeur(t.nom));
+      const principal = i.techniciens.filter(t => t && t.principal && valeur(t.nom));
+      const valides = principal.concat(collegues(i, s));
       if (valides.length > 0) return valides;
     }
     const nom = nomTechnicien(i, s);
@@ -165,12 +200,14 @@
   function dureeMs(chrono, maintenant) {
     if (!chrono || !chrono.debut) return 0;
     const ref = maintenant || Date.now();
+    const deb = new Date(chrono.debut).getTime();
     const fin = chrono.fin ? new Date(chrono.fin).getTime() : ref;
-    let total = Math.max(0, fin - new Date(chrono.debut).getTime());
+    let total = Math.max(0, fin - deb);
+    // une pause ne compte que pendant la présence sur site (début → fin, ou maintenant)
     (chrono.pauses || []).forEach(function (p) {
-      const debutP = new Date(p.d).getTime();
-      const finP = p.f ? new Date(p.f).getTime() : ref;
-      total -= Math.max(0, Math.min(finP, ref) - debutP);
+      const debutP = Math.max(new Date(p.d).getTime(), deb);
+      const finP = Math.min(p.f ? new Date(p.f).getTime() : ref, fin);
+      total -= Math.max(0, finP - debutP);
     });
     // pause en cours : le temps ne court pas
     if (chrono.enPause && chrono.debutPause && !chrono.fin) {
@@ -239,6 +276,15 @@
     return dureeMs(i.chrono, maintenant);
   }
 
+  /* Pause d'une journée unique, à la suite des horaires : « 08:00 - 17:00 (Pause 1 h 00) ». */
+  function pauseMinutesJour(i) {
+    const c = i && i.chrono;
+    return (c && c.debut && !i.multiJours) ? jourDepuisChrono(c, c.fin || null).pauseMinutes : 0;
+  }
+  function textePause(i, moteur) {
+    const pm = pauseMinutesJour(i);
+    return pm ? ' (' + (moteur && moteur.L ? moteur.L('Pause') : 'Pause') + ' ' + formatDuree(pm * 60000) + ')' : '';
+  }
   function formatDuree(ms) {
     const min = Math.round(ms / 60000);
     if (!min) return '';
@@ -489,6 +535,10 @@
   /* Ligne de conclusion sous le texte d'un évènement : résultat d'un travail,
      ou « corrigé sur place » pour un constat. */
   function mentionEvenement(ev) {
+    if (estDemande(ev)) {
+      const dl = delaiDemande(ev);
+      return dl ? { texte: 'Délai souhaité : ' + dl.libelle, couleur: dl.couleur } : null;
+    }
     if (estTravail(ev)) {
       const r = RESULTATS[ev.resultat];
       return r ? { texte: 'Résultat : ' + r.libelle, couleur: r.couleur } : null;
@@ -506,7 +556,61 @@
   const COULEUR_FORMATION = '#6d28d9';
   const FOND_FORMATION = '#ede9fe';
   function estFormation(ev) { return !!ev && ev.nature === 'formation'; }
-  function estConstat(ev) { return !!ev && !estTravail(ev) && !estFormation(ev); }
+  function estConstat(ev) { return !!ev && !estTravail(ev) && !estFormation(ev) && !estDemande(ev); }
+
+  /* ===================== Demandes du client ===========================
+     Quatrième nature d'évènement : ce que le client demande pendant
+     l'intervention et qui appelle une suite (devis de pièces, devis
+     d'intervention, audit, formation, modification…), avec le demandeur,
+     le délai souhaité et, pour un devis de pièces, la liste des pièces. */
+  const COULEUR_DEMANDE = '#0369a1';
+  const TYPES_DEMANDE = [
+    { id: 'devis-pieces', libelle: 'Devis pièces', note: 'pièces de rechange, kit d\'usure' },
+    { id: 'devis-intervention', libelle: 'Devis intervention', note: 'réparation, révision, prestation' },
+    { id: 'audit', libelle: 'Audit', note: 'expertise, diagnostic de ligne' },
+    { id: 'formation', libelle: 'Formation', note: 'opérateurs, maintenance' },
+    { id: 'amelioration', libelle: 'Modification / amélioration', note: 'option, évolution, nouveau format' },
+    { id: 'autre', libelle: 'Autre demande', note: '' }
+  ];
+  const DELAIS_DEMANDE = [
+    { id: 'urgent', libelle: 'Urgent', couleur: '#b91c1c' },
+    { id: 'semaine', libelle: 'Sous une semaine', couleur: '#c2410c' },
+    { id: 'mois', libelle: 'Sous un mois', couleur: '#0369a1' },
+    { id: 'sans', libelle: 'Sans urgence', couleur: '#475569' }
+  ];
+  function estDemande(ev) { return !!ev && ev.nature === 'demande'; }
+  function demandeDe(ev) {
+    const d = (ev && ev.demande) || {};
+    return {
+      type: valeur(d.type), demandeur: valeur(d.demandeur), fonction: valeur(d.fonction), contact: valeur(d.contact),
+      delai: valeur(d.delai),
+      pieces: (Array.isArray(d.pieces) ? d.pieces : []).filter(x => x && (valeur(x.denomination) || valeur(x.reference)))
+    };
+  }
+  function typeDemande(ev) {
+    return TYPES_DEMANDE.find(t => t.id === demandeDe(ev).type) || { id: '', libelle: 'Demande client' };
+  }
+  function delaiDemande(ev) { return DELAIS_DEMANDE.find(t => t.id === demandeDe(ev).delai) || null; }
+  /* Texte imprimé d'une demande : demandeur, texte, pièces demandées (libellés traduits par L). */
+  function texteDemande(ev, L) {
+    L = L || (t => t);
+    const d = demandeDe(ev), lignes = [];
+    if (d.demandeur) lignes.push(L('Demandé par') + ' : ' + d.demandeur + (d.fonction ? ' (' + d.fonction + ')' : '') + (d.contact ? ' — ' + d.contact : ''));
+    if (valeur(ev && ev.texte)) lignes.push(valeur(ev.texte));
+    if (d.pieces.length) {
+      lignes.push(L('Pièces demandées') + ' :');
+      d.pieces.forEach(x => lignes.push('•  ' + (parseInt(x.quantite, 10) || 1) + ' × ' + (valeur(x.denomination) || '—') +
+        (valeur(x.reference) ? ' — ' + L('réf.') + ' ' + valeur(x.reference) : '')));
+    }
+    return lignes.join('\n');
+  }
+  /* « 2 — Devis pièces, Audit » */
+  function texteDemandes(evs, L) {
+    L = L || (t => t);
+    const types = [];
+    evs.forEach(ev => { const t = L(typeDemande(ev).libelle); if (types.indexOf(t) < 0) types.push(t); });
+    return evs.length + (types.length ? ' — ' + types.join(', ') : '');
+  }
   const INTITULES_FORMATION = ['Conduite de la machine', 'Changement de format', 'Nettoyage et hygiène',
     'Maintenance de premier niveau', 'Sécurité de la machine', 'Prise en main après mise en service'];
   const POINTS_FORMATION = [
@@ -630,9 +734,15 @@
   /* Évènement réellement saisi (les évènements créés puis abandonnés sont ignorés). */
   function evRenseigne(e) {
     if (!e) return false;
+    if (estDemande(e)) { const d = demandeDe(e); return !!(d.type || valeur(e.texte) || d.pieces.length); }
     if (e.domaine || valeur(e.texte)) return true;
     const f = e.formation || {};
     return estFormation(e) && (!!titreFormation(f) || (f.participants || []).some(p => p && valeur(p.nom).trim()));
+  }
+  function demandesDe(intervention) {
+    return ((intervention && intervention.evenements) || [])
+      .filter(e => estDemande(e) && evRenseigne(e))
+      .sort((a, b) => new Date(a.heure || 0) - new Date(b.heure || 0));
   }
   function formationsDe(intervention) {
     return ((intervention && intervention.evenements) || [])
@@ -670,6 +780,7 @@
     const travaux = evs.filter(estTravail);
     const constats = evs.filter(estConstat);
     const formations = evs.filter(estFormation);
+    const demandes = evs.filter(estDemande);
     const parCategorie = {}, parDomaine = {};
     (reglages.categories || []).forEach(c => { parCategorie[c.id] = 0; });
     (reglages.domaines || []).forEach(d => { parDomaine[d.id] = 0; });
@@ -677,7 +788,7 @@
     constats.forEach(function (e) {
       parCategorie[e.categorie || 'INFO'] = (parCategorie[e.categorie || 'INFO'] || 0) + 1;
     });
-    evs.forEach(function (e) { if (e.domaine && !estFormation(e)) parDomaine[e.domaine] = (parDomaine[e.domaine] || 0) + 1; });
+    evs.forEach(function (e) { if (e.domaine && !estFormation(e) && !estDemande(e)) parDomaine[e.domaine] = (parDomaine[e.domaine] || 0) + 1; });
     const duree = dureeTotale(intervention);
     const nbPhotos = evs.reduce(function (a, e) { return a + (e.photos || []).length; }, 0) +
       (intervention.photosLibres || []).length;
@@ -687,7 +798,7 @@
     return {
       domaines: domaines, categories: categories, evenements: evs, parCategorie: parCategorie,
       travaux: travaux, constats: constats, corriges: constats.filter(e => e.corrige).length,
-      formations: formations, bilansFormation: bilans,
+      formations: formations, bilansFormation: bilans, demandes: demandes,
       formes: { n: somme('n'), acquis: somme('acquis'), consolider: somme('consolider'), non: somme('non'), signes: somme('signes'),
         // une même personne à deux sessions n'est comptée qu'une fois parmi les « opérateurs formés »
         distincts: new Set([].concat.apply([], bilans.map(b => b.participants.map(p => valeur(p.nom).trim().toLowerCase())))).size },
@@ -720,12 +831,18 @@
     const type = (i && i.typeIntervention) || ((i && (i.evenements || []).some(estTravail)) ? 'mixte' : '');
     const sectionFormation = base.filter(x => x && x.type === 'formation')[0] ||
       { id: 'formation', type: 'formation', titre: '0. Formation des opérateurs' };
+    const sectionDemandes = base.filter(x => x && x.type === 'demandes')[0] ||
+      { id: 'demandes', type: 'demandes', titre: '0. Demandes du client' };
     if (!type) {
-      /* Canevas des réglages : la partie Formation est ajoutée (avant les travaux
-         à prévoir, les pièces, les photos et la validation) s'il y a une formation. */
-      if (!formationsDe(i).length || base.some(x => x && x.type === 'formation')) return base;
+      /* Canevas des réglages : les parties Formation et Demandes du client sont
+         ajoutées (avant les travaux à prévoir, les pièces, les photos et la validation)
+         quand le rapport en contient. */
+      const ajouts = [];
+      if (formationsDe(i).length && !base.some(x => x && x.type === 'formation')) ajouts.push(sectionFormation);
+      if (demandesDe(i).length && !base.some(x => x && x.type === 'demandes')) ajouts.push(sectionDemandes);
+      if (!ajouts.length) return base;
       const k = base.findIndex(x => x && (x.id === 'prevoir' || ['pieces', 'photos', 'signature'].indexOf(x.type) >= 0));
-      return k < 0 ? base.concat([sectionFormation]) : base.slice(0, k).concat([sectionFormation], base.slice(k));
+      return k < 0 ? base.concat(ajouts) : base.slice(0, k).concat(ajouts, base.slice(k));
     }
     const d = {};
     canevasDefaut().sections.forEach(x => { d[x.id] = x; });
@@ -738,16 +855,16 @@
         // tous les constats dans une seule partie, les plus prioritaires d'abord
         { id: 'constats', type: 'evenements', titre: '0. Points relevés', parPriorite: true,
           categories: ['SECURITE', 'URGENT', 'HAUTE', 'BASSE', 'INFO'].concat(((s && s.categories) || []).map(c => c.id)) },
-        sectionFormation]
+        sectionFormation, sectionDemandes]
         .concat(fin);
     }
     if (type === 'audit') {
-      return [d.synthese, d.secu, d.haute, d.basse, d.info, travaux, sectionFormation].concat(fin);
+      return [d.synthese, d.secu, d.haute, d.basse, d.info, travaux, sectionFormation, sectionDemandes].concat(fin);
     }
     return [d.synthese, travaux,
       avec(d.secu, '0. Constats — Sécurité et urgences'), avec(d.haute, '0. Constats — Priorité haute'),
       avec(d.basse, '0. Constats — Priorité basse'), avec(d.info, '0. Constats — Informations complémentaires'),
-      sectionFormation]
+      sectionFormation, sectionDemandes]
       .concat(fin);
   }
 
@@ -850,9 +967,7 @@
         p.text(Pdf.trunc(String(l), self.CW, 10.5), self.M, yt, { size: 10.5, color: self.C.texte });
         yt += 15;
       });
-      const colleguesP1 = (Array.isArray(i.techniciens) && i.techniciens.length > 1)
-        ? i.techniciens.filter(x => x && !x.principal && valeur(x.nom))
-        : [];
+      const colleguesP1 = collegues(i, s);
       if (colleguesP1.length > 0) {
         yt += 6;
         p.text(Pdf.trunc(this.L('Accompagné de') + ' : ' + colleguesP1.map(c => c.nom + (c.fonction ? ' (' + self.L(c.fonction) + ')' : '')).join(', '), self.CW, 10),
@@ -1077,10 +1192,10 @@
     /** Bandeau coloré d'un évènement : [n° k/n] domaine — [machine] · heure · CATÉGORIE. */
     bandeauEvenement(ev, numero) {
       const { domaines, categories } = this.etat;
-      const cat = estTravail(ev)
-        ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
+      const cat = estDemande(ev) ? { libelle: typeDemande(ev).libelle, couleur: COULEUR_DEMANDE }
+        : estTravail(ev) ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
         : (categories[ev.categorie || 'INFO'] || { libelle: 'Informatif', couleur: '#475569' });
-      const dom = domaines[ev.domaine] || { libelle: '—', icone: '' };
+      const dom = estDemande(ev) ? { libelle: 'Demande client', icone: '' } : (domaines[ev.domaine] || { libelle: '—', icone: '' });
       const p = this.pdf, C = this.C;
       const couleur = hexRgb(cat.couleur);
       const fond = hexClair(cat.couleur, 0.9);
@@ -1409,6 +1524,7 @@
       lignes.push(['Points de sécurité / urgence', String(e.securite)]);
       if (e.corriges) lignes.push(['Constats corrigés sur place', String(e.corriges)]);
       if (e.formations.length) lignes.push(['Formation des opérateurs', this.texteFormes()]);
+      if (e.demandes.length) lignes.push(['Demandes du client', texteDemandes(e.demandes, t => this.L(t))]);
       if (travauxTermines(i)) lignes.push(['Travaux terminés', travauxTermines(i)]);
       this.kv(lignes.map(function (l) { return [l[0], l[1], true]; }));
 
@@ -1709,11 +1825,9 @@
         }
       }, this);
 
-      const collegues = (Array.isArray(i.techniciens) && i.techniciens.length > 1)
-        ? i.techniciens.filter(t => t && !t.principal && valeur(t.nom))
-        : [];
-      if (collegues.length > 0) {
-        const txtCol = this.L('Accompagné de') + ' : ' + collegues.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ');
+      const colleguesSig = collegues(i, s);
+      if (colleguesSig.length > 0) {
+        const txtCol = this.L('Accompagné de') + ' : ' + colleguesSig.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ');
         p.text(Pdf.trunc(txtCol, this.CW - 14, 8.6, false), this.M + 4, y + hBloc + 8, { size: 8.6, color: C.gris });
         p.y = y + hBloc + 20;
       } else {
@@ -1786,7 +1900,7 @@
         kvLignes.push(['Horaires sur site', i.jours.length + ' ' + this.L(i.jours.length > 1 ? 'Journées d\'intervention' : 'Journée')]);
       } else {
         kvLignes.push(['Date d\'intervention', frDate(i.date)]);
-        kvLignes.push(['Horaires sur site', [heureFr(i.chrono && i.chrono.debut) || '—', heureFr(i.chrono && i.chrono.fin) || 'en cours'].join(' - ')]);
+        kvLignes.push(['Horaires sur site', [heureFr(i.chrono && i.chrono.debut) || '—', heureFr(i.chrono && i.chrono.fin) || 'en cours'].join(' - ') + textePause(i, this)]);
       }
 
       kvLignes.push(['Durée sur site', formatDuree(this.etat.duree) ? formatDuree(this.etat.duree) + ' (' + dureeDecimale(this.etat.duree) + ' h)' : '—']);
@@ -1831,9 +1945,11 @@
           this.titre(num(section, 'Synthèse'));
           await this.blocSynthese();
           dernierTypeEtaitEvenement = false;
-        } else if (section.type === 'evenements' || section.type === 'travaux') {
-          const sectionTravaux = section.type === 'travaux';
-          const evs = sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
+        } else if (section.type === 'evenements' || section.type === 'travaux' || section.type === 'demandes') {
+          const sectionTravaux = section.type === 'travaux', sectionDemandes = section.type === 'demandes';
+          // une demande s'imprime comme un évènement : son texte réunit demandeur, détail et pièces
+          const evs = sectionDemandes ? demandesDe(i).map(ev => Object.assign({}, ev, { texte: texteDemande(ev, t => this.L(t)) }))
+            : sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
           // section « Travaux réalisés » : le résumé écrit (champ Travaux réalisés) en tête
           const resume = sectionTravaux ? valeur(i.actions) : '';
           if (!evs.length && !resume) continue;
@@ -1844,7 +1960,8 @@
             dernierTypeEtaitEvenement = false;
             continue;
           }
-          const motNombre = sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
+          const motNombre = sectionDemandes ? (evs.length > 1 ? 'demandes' : 'demande')
+            : sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
           if (miseEnPageCompacte(this.s)) {
             const titreSection = num(section, 'Évènements');
             const dispos = evs.map(ev => this.dispositionEvenement(ev));
@@ -2010,8 +2127,9 @@
     /* En-tête d'un évènement : n°, domaine, machine, [TRAVAIL RÉALISÉ] ou
        [PRIORITÉ], heure. */
     morceauxEvenement(ev, numero) {
-      const dom = this.etat.domaines[ev.domaine] || { libelle: '—' };
-      const b = estTravail(ev) ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
+      const dom = estDemande(ev) ? { libelle: 'Demande client' } : (this.etat.domaines[ev.domaine] || { libelle: '—' });
+      const b = estDemande(ev) ? { libelle: typeDemande(ev).libelle, couleur: COULEUR_DEMANDE }
+        : estTravail(ev) ? { libelle: 'Travail réalisé', couleur: COULEUR_TRAVAIL }
         : (this.etat.categories[ev.categorie || 'INFO'] || { libelle: 'Informatif', couleur: '#475569' });
       const morc = [];
       if (numero) morc.push({ t: numero + '   ', font: 'Poppins', gras: true, taille: 10.5, couleur: '94A3B8' });
@@ -2143,9 +2261,7 @@
       [(s.technicien || {}).fonction, (s.technicien || {}).email, (s.technicien || {}).tel ? 'Tél. ' + s.technicien.tel : '']
         .filter(Boolean).forEach(function (l) { d.para(l, { taille: 10.5, couleur: '58595B', apres: 0 }); });
 
-      const colleguesP1Word = (Array.isArray(i.techniciens) && i.techniciens.length > 1)
-        ? i.techniciens.filter(x => x && !x.principal && valeur(x.nom))
-        : [];
+      const colleguesP1Word = collegues(i, s);
       if (colleguesP1Word.length > 0) {
         d.para([{ t: this.L('Accompagné de') + ' : ', gras: true, font: 'Poppins' }, { t: colleguesP1Word.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ') }],
           { taille: 10, couleur: '58595B', avant: 20, apres: 20 });
@@ -2179,7 +2295,7 @@
         ? techniciensWord.map(t => t.nom + (t.fonction ? ' (' + this.L(t.fonction) + ')' : '')).join(' · ')
         : (nomTechnicien(i, s) || '—');
 
-      let horLabelWord = (heureFr(i.chrono && i.chrono.debut) || '—') + ' - ' + (heureFr(i.chrono && i.chrono.fin) || 'en cours');
+      let horLabelWord = (heureFr(i.chrono && i.chrono.debut) || '—') + ' - ' + (heureFr(i.chrono && i.chrono.fin) || 'en cours') + textePause(i, this);
       if (i.multiJours && Array.isArray(i.jours) && i.jours.length > 0) {
         horLabelWord = i.jours.length + ' ' + this.L(i.jours.length > 1 ? 'Journées d\'intervention' : 'Journée');
       }
@@ -2306,6 +2422,8 @@
             { taille: 10.5, gras: true, couleur: hexDocx(COULEUR_TRAVAIL), apres: 60 });
           if (this.etat.formations.length) d.para([{ t: this.L('Formation des opérateurs') + ' : ', gras: true, couleur: hexDocx(COULEUR_FORMATION) },
             { t: this.texteFormes() }], { taille: 10.5, apres: 60 });
+          if (this.etat.demandes.length) d.para([{ t: this.L('Demandes du client') + ' : ', gras: true, couleur: hexDocx(COULEUR_DEMANDE) },
+            { t: texteDemandes(this.etat.demandes, t => this.L(t)) }], { taille: 10.5, apres: 60 });
           if (travauxTermines(i)) d.para([{ t: this.L('Travaux terminés') + ' : ', gras: true },
             { t: this.L(travauxTermines(i)), gras: true, couleur: hexDocx(COULEURS_TERMINES[travauxTermines(i)]) }],
             { taille: 10.5, apres: 60 });
@@ -2324,13 +2442,14 @@
             d.para(i.objet, { taille: 10.5, apres: 120 });
           }
           dernierTypeEtaitEvenement = false;
-        } else if (section.type === 'evenements' || section.type === 'travaux') {
-          const sectionTravaux = section.type === 'travaux';
-          const evs = sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
+        } else if (section.type === 'evenements' || section.type === 'travaux' || section.type === 'demandes') {
+          const sectionTravaux = section.type === 'travaux', sectionDemandes = section.type === 'demandes';
+          const evs = sectionDemandes ? demandesDe(i).map(ev => Object.assign({}, ev, { texte: texteDemande(ev, t => this.L(t)) }))
+            : sectionTravaux ? travauxDe(i) : evenementsDe(i, section);
           // section « Travaux réalisés » : le résumé écrit (champ Travaux réalisés) en tête
           const resume = sectionTravaux ? valeur(i.actions) : '';
           if (!evs.length && !resume) continue;
-          const titreSection = this.L(num(section, sectionTravaux ? 'Travaux réalisés' : 'Évènements'));
+          const titreSection = this.L(num(section, sectionDemandes ? 'Demandes du client' : sectionTravaux ? 'Travaux réalisés' : 'Évènements'));
           if (!evs.length) {
             if (dernierTypeEtaitEvenement) d.sautDePage();
             d.bandeau(titreSection);
@@ -2338,7 +2457,8 @@
             dernierTypeEtaitEvenement = false;
             continue;
           }
-          const motNombre = sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
+          const motNombre = sectionDemandes ? (evs.length > 1 ? 'demandes' : 'demande')
+            : sectionTravaux ? (evs.length > 1 ? 'travaux' : 'travail') : 'évènements';
           if (miseEnPageCompacte(this.s)) {
             /* Même logique que le PDF : évènements à la suite, mise en page selon le
                nombre de photos (0 : texte ; 1 : texte | photo ; 2 et plus : grille). */
@@ -2606,6 +2726,7 @@
       societe: valeur(reglages && reglages.societe && reglages.societe.nom) || 'BFR SYSTEMS',
       debut: (i.multiJours && (i.jours || []).length) ? valeur(i.jours[0].debut) : heureFr(i.chrono && i.chrono.debut),
       fin: (i.multiJours && (i.jours || []).length) ? valeur(i.jours[i.jours.length - 1].fin) : heureFr(i.chrono && i.chrono.fin),
+      pause: pauseMinutesJour(i) ? formatDuree(pauseMinutesJour(i) * 60000) : '',
       duree: formatDuree(e.duree) || '—',
       nbEvenements: String(e.evenements.length),
       nbTravaux: String(e.travaux.length), nbConstats: String(e.constats.length),
@@ -2613,6 +2734,7 @@
       nbCorriges: String(e.corriges),
       nbFormations: String(e.formations.length), nbFormes: String(e.formes.distincts),
       formation: e.formations.length ? texteFormes(e, t => t) : '',
+      nbDemandes: String(e.demandes.length), demandes: e.demandes.length ? texteDemandes(e.demandes) : '',
       typeIntervention: (TYPES_INTERVENTION[i.typeIntervention] || {}).libelle || '',
       titreRapport: titreRapport(i),
       nbSecurite: String(e.parCategorie.SECURITE || 0),
@@ -2904,8 +3026,11 @@
     corpsMailBilingue: corpsMailBilingue, texteSMSArrivee: texteSMSArrivee,
     infoMachinePiece: infoMachinePiece, piecesRapport: piecesRapport,
     estTravail: estTravail, travauxDe: travauxDe, travauxTermines: travauxTermines,
-    jourDepuisChrono: jourDepuisChrono, pourRapport: pourRapport, dateLocale: dateLocale, titreRapport: titreRapport, canevasRapport: canevasRapport,
-    mentionEvenement: mentionEvenement, RESULTATS: RESULTATS, TYPES_INTERVENTION: TYPES_INTERVENTION,
+    jourDepuisChrono: jourDepuisChrono, pauseMinutesJour: pauseMinutesJour, memePersonne: memePersonne, collegues: collegues, pourRapport: pourRapport, dateLocale: dateLocale, titreRapport: titreRapport, canevasRapport: canevasRapport,
+    mentionEvenement: mentionEvenement, RESULTATS: RESULTATS,
+    estDemande: estDemande, demandeDe: demandeDe, typeDemande: typeDemande, delaiDemande: delaiDemande, demandesDe: demandesDe,
+    texteDemande: texteDemande, texteDemandes: texteDemandes, TYPES_DEMANDE: TYPES_DEMANDE, DELAIS_DEMANDE: DELAIS_DEMANDE,
+    COULEUR_DEMANDE: COULEUR_DEMANDE, TYPES_INTERVENTION: TYPES_INTERVENTION,
     COULEUR_TRAVAIL: COULEUR_TRAVAIL,
     estFormation: estFormation, estConstat: estConstat, evRenseigne: evRenseigne, formationsDe: formationsDe,
     nouvelleFormation: nouvelleFormation, formationDe: formationDe, sujetsDe: sujetsDe, titreFormation: titreFormation, bilanFormation: bilanFormation,

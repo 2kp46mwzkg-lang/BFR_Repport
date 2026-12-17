@@ -1535,10 +1535,293 @@ async def test_techniciens_et_numero(nav, adresse):
     return a
 
 
+async def texte_genere(pg, word=False, langue=None):
+    """Texte du PDF (ou du Word) du rapport en cours, généré dans la page."""
+    b64 = await pg.evaluate('''async ([word, langue]) => {
+      const o = langue ? { langue: langue, suffixe: true } : {};
+      const res = await (word ? Report.genererDOCX(APP.rapport, APP.reglages, o) : Report.genererPDF(APP.rapport, APP.reglages, o));
+      const buf = new Uint8Array(await res.blob.arrayBuffer());
+      let bin = ''; for (let k = 0; k < buf.length; k++) bin += String.fromCharCode(buf[k]);
+      return btoa(bin); }''', [word, langue])
+    brut = base64.b64decode(b64)
+    if word:
+        with zipfile.ZipFile(io.BytesIO(brut)) as z:
+            return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', z.read('word/document.xml').decode('utf-8'))))
+    return re.sub(r'\s+', ' ', '\n'.join(x.extract_text() or '' for x in PdfReader(io.BytesIO(brut)).pages))
+
+
+async def test_pause_journee(nav, adresse):
+    """Une seule journée sur site : la pause se saisit dans « Ajuster » et figure dans le rapport."""
+    t = await Telephone(nav, adresse).ouvrir()
+    pg = t.pg
+    await t.identite()
+    await t.client()
+    await pg.click('[data-a="chrono-demarrer"]')
+    await pg.wait_for_timeout(300)
+    await pg.click('[data-a="chrono-terminer"]')
+    await pg.wait_for_timeout(500)
+    await t.fermer_feuilles()
+    await pg.click('[data-a="chrono-ajuster"]')
+    await pg.wait_for_selector('#ajPause')
+    verifier(await pg.is_visible('#ajPause'), 'champ Pause absent pour une seule journée')
+    await pg.fill('#ajDebut', '2026-12-17T08:00')
+    await pg.fill('#ajFin', '2026-12-17T17:00')
+    await pg.fill('#ajPause', '60')
+    await pg.wait_for_timeout(150)
+    verifier(await pg.input_value('#ajDuree') == '8 h 00 (8,00 h)', 'durée recalculée : %s' % await pg.input_value('#ajDuree'))
+    # une pause plus longue que la journée est refusée
+    await pg.fill('#ajPause', '600')
+    await pg.click('.sheet.open [data-a="ok-ajust"]')
+    await pg.wait_for_timeout(300)
+    verifier(await pg.is_visible('#ajPause'), 'une pause plus longue que la journée doit être refusée')
+    await pg.fill('#ajPause', '45')
+    await pg.click('.sheet.open [data-a="ok-ajust"]')
+    await pg.wait_for_timeout(500)
+    etat = await pg.evaluate('''() => ({ duree: Report.dureeTotale(APP.rapport), pause: Report.pauseMinutesJour(APP.rapport),
+      note: document.querySelector('#chronoBarre').innerText })''')
+    verifier(etat['pause'] == 45 and etat['duree'] == (9 * 60 - 45) * 60000, 'pause ou durée fausse : %s' % etat)
+    verifier('pause 45 min' in etat['note'], 'pause absente du chrono : %s' % etat['note'])
+    pdf = await texte_genere(pg)
+    verifier('08:00 - 17:00 (Pause 45 min)' in pdf and '8 h 15' in pdf, 'pause absente du PDF')
+    verifier('(Pause 45 min)' in await texte_genere(pg, word=True), 'pause absente du Word')
+    # remise à zéro de la pause
+    await pg.click('[data-a="chrono-ajuster"]')
+    await pg.wait_for_selector('#ajPause')
+    verifier(await pg.input_value('#ajPause') == '45', 'la pause enregistrée doit être reproposée')
+    await pg.fill('#ajPause', '0')
+    await pg.click('.sheet.open [data-a="ok-ajust"]')
+    await pg.wait_for_timeout(400)
+    verifier(await pg.evaluate('Report.pauseMinutesJour(APP.rapport)') == 0, 'pause non effacée')
+    await t.fermer()
+    return t
+
+
+async def test_demande_client(nav, adresse):
+    """Évènement « Demande client » : devis de pièces avec demandeur et délai, dans le rapport."""
+    t = await Telephone(nav, adresse).ouvrir()
+    pg = t.pg
+    await t.identite()
+    await t.client()
+    await t.fermer_feuilles()
+    await pg.click('[data-a="ajouter-demande"] >> nth=0')
+    await pg.wait_for_selector('[data-type-demande="devis-pieces"]')
+    verifier(await pg.inner_text('#assistantTitre') == 'Demande client', 'titre de l\'assistant')
+    # le type est obligatoire
+    await pg.click('.assistant-nav [data-a="suivant"]')
+    await pg.wait_for_timeout(200)
+    verifier(await pg.query_selector('[data-type-demande]'), 'on ne doit pas passer sans type de demande')
+    await pg.click('[data-type-demande="devis-pieces"]')
+    await pg.click('.assistant-nav [data-a="suivant"]')
+    await pg.wait_for_timeout(300)
+    await pg.fill('#evTexte', 'Kit d\'usure à garder en stock pour la découpe.')
+    await pg.fill('#dmPcDenom', 'Courroie crantée HTD 8M')
+    await pg.fill('#dmPcRef', 'HTD-8M-1200')
+    await pg.fill('#dmPcQte', '2')
+    await pg.click('[data-a="dm-ajouter-piece"]')
+    await pg.wait_for_timeout(200)
+    await pg.fill('#dmPcDenom', 'Roulement 6204')
+    await pg.press('#dmPcDenom', 'Enter')
+    await pg.wait_for_timeout(200)
+    verifier(len(await pg.query_selector_all('.dm-piece')) == 2, 'pièces demandées non ajoutées')
+    await pg.click('.assistant-nav [data-a="suivant"]')
+    await pg.wait_for_timeout(300)
+    verifier(await pg.input_value('#dmDemandeur') == 'M. Rivière', 'le contact du client doit être proposé comme demandeur')
+    await pg.fill('#dmFonction', 'Responsable maintenance')
+    await pg.click('[data-delai="urgent"]')
+    await pg.click('.assistant-nav [data-a="suivant"]')
+    await pg.wait_for_timeout(300)
+    await pg.click('.assistant-nav [data-a="enregistrer"]')
+    await pg.wait_for_timeout(500)
+    ev = await pg.evaluate('APP.rapport.evenements.find(e => e.nature === "demande")')
+    verifier(ev and ev['demande']['type'] == 'devis-pieces' and ev['demande']['delai'] == 'urgent'
+             and [p['quantite'] for p in ev['demande']['pieces']] == [2, 1], 'demande mal enregistrée : %s' % ev)
+    carte = await pg.inner_text('.ev-carte.demande')
+    for attendu in ['Devis pièces', 'M. Rivière', '2 × Courroie crantée HTD 8M', 'Délai : Urgent']:
+        verifier(attendu in carte, '« %s » absent de la carte' % attendu)
+    verifier('1' in await pg.inner_text('.ev-groupe-titre.demandes'), 'compteur des demandes')
+    pdf = await texte_genere(pg)
+    for attendu in ['DEMANDES DU CLIENT', 'DEVIS PIÈCES', 'Demandé par : M. Rivière (Responsable maintenance)',
+                    '2 × Courroie crantée HTD 8M — réf. HTD-8M-1200', '1 × Roulement 6204', 'Délai souhaité : Urgent',
+                    'Demandes du client 1 — Devis pièces']:
+        verifier(attendu.upper() in pdf.upper(), '« %s » absent du PDF' % attendu)
+    word = await texte_genere(pg, word=True)
+    for attendu in ['Demandes du client', 'Demandé par : M. Rivière', 'Délai souhaité : Urgent']:
+        verifier(attendu in word, '« %s » absent du Word' % attendu)
+    en = await texte_genere(pg, langue='en')
+    for attendu in ['CUSTOMER REQUESTS', 'PARTS QUOTATION', 'Requested by', 'Requested lead time: urgent']:
+        verifier(attendu.upper() in en.upper(), '« %s » absent de la version anglaise' % attendu)
+    # une demande ne fausse ni les constats ni la répartition par domaine
+    e = await pg.evaluate('(() => { const x = Report.etat(APP.rapport, APP.reglages); return [x.constats.length, x.demandes.length]; })()')
+    verifier(e == [0, 1], 'une demande comptée comme constat : %s' % e)
+    await t.fermer()
+    return t
+
+
+async def test_collegue_soi_meme(nav, adresse):
+    """Fiche du SAV ouverte par son destinataire : il n'est jamais son propre collègue."""
+    async def lien_fiche(pg, pour, avec):
+        code = await pg.evaluate('''([pour, avec]) => APP.Fiche.encoder({ t: 'fiche-bfr', v: 1, id: 'f' + Math.random().toString(36).slice(2),
+          cree: new Date().toISOString(), client: { nom: 'ACME' }, machines: [{ designation: 'Presse' }],
+          pour: pour, techniciens: avec })''', [pour, avec])
+        return adresse.rstrip('/') + '/#fiche=' + code
+    # 1. identité déjà remplie, nom écrit à l'envers par le SAV
+    t = await Telephone(nav, adresse).ouvrir()
+    pg = t.pg
+    await t.identite('René', 'TISSOT')
+    lien = await lien_fiche(pg, {'nom': 'TISSOT René', 'email': 'rene@exemple.fr'}, [{'nom': 'Julie MARTIN', 'fonction': 'Mécanicienne'}])
+    await pg.goto(lien)
+    await pg.wait_for_selector('.sheet.open [data-a="fiche-creer"]', timeout=8000)
+    on = await pg.inner_text('.sheet.open .fiche-moi .fm-puce.on')
+    verifier(on == 'TISSOT René', '« Vous êtes » doit proposer le destinataire reconnu : %s' % on)
+    await pg.click('.sheet.open [data-a="fiche-creer"]')
+    await pg.wait_for_timeout(800)
+    noms = await pg.evaluate('APP.rapport.techniciens.filter(x => !x.principal).map(x => x.nom)')
+    verifier(noms == ['Julie MARTIN'], 'collègues : %s' % noms)
+    # le rapport n'affiche jamais l'auteur parmi ses collègues (ancien rapport)
+    await pg.evaluate('''() => { APP.rapport.techniciens.push({ id: 'tx', nom: 'rené tissot', fonction: 'x', principal: false }); }''')
+    verifier(await pg.evaluate('Report.collegues(APP.rapport, APP.reglages).map(x => x.nom)') == ['Julie MARTIN'], 'filet de sécurité du rapport')
+    await t.fermer()
+    # 2. identité vide : le destinataire, c'est moi ; « Mes informations » sont pré-remplies
+    t = await Telephone(nav, adresse).ouvrir()
+    pg = t.pg
+    lien = await lien_fiche(pg, {'nom': 'Thomas BERNARD', 'fonction': 'Automaticien', 'tel': '06 99 88 77 66'}, [{'nom': 'Julie MARTIN'}])
+    await pg.goto(lien)
+    await pg.wait_for_timeout(1500)
+    await t.fermer_feuilles()
+    await pg.goto(lien)
+    await pg.wait_for_selector('.sheet.open [data-a="fiche-creer"]', timeout=8000)
+    await pg.click('.sheet.open [data-a="fiche-creer"]')
+    await pg.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
+    verifier(await pg.input_value('[data-sk="technicien.prenom"]') == 'Thomas' and await pg.input_value('[data-sk="technicien.nom"]') == 'BERNARD',
+             'identité non pré-remplie depuis la fiche')
+    await pg.click('.sheet.open [data-a="ok"]')
+    await pg.wait_for_timeout(500)
+    noms = await pg.evaluate('APP.rapport.techniciens.map(x => (x.principal ? "*" : "") + x.nom)')
+    verifier(noms == ['*Thomas BERNARD', 'Julie MARTIN'], 'techniciens : %s' % noms)
+    verifier(await pg.evaluate('APP.rapport.numero.indexOf("TB-") === 0'), 'numéro sans les initiales : %s' % await pg.evaluate('APP.rapport.numero'))
+    await t.fermer()
+    # 3. collègue en copie : il se choisit, le destinataire devient son collègue
+    t = await Telephone(nav, adresse).ouvrir()
+    pg = t.pg
+    await t.identite('Julie', 'M.')
+    lien = await lien_fiche(pg, {'nom': 'Thomas BERNARD'}, [{'nom': 'Julie MARTIN'}])
+    await pg.goto(lien)
+    await pg.wait_for_selector('.sheet.open [data-moi="1"]', timeout=8000)
+    await pg.click('.sheet.open [data-moi="1"]')
+    await pg.click('.sheet.open [data-a="fiche-creer"]')
+    await pg.wait_for_timeout(800)
+    noms = await pg.evaluate('APP.rapport.techniciens.filter(x => !x.principal).map(x => x.nom)')
+    verifier(noms == ['Thomas BERNARD'], 'collègue en copie : %s' % noms)
+    # changer d'identité retire le doublon de soi-même
+    await pg.evaluate('APP.rapport.techniciens.push({ id: "t9", nom: "MARTIN Julie", principal: false })')
+    await t.menu('identite')
+    await pg.fill('[data-sk="technicien.nom"]', 'MARTIN')
+    await pg.click('.sheet.open [data-a="ok"]')
+    await pg.wait_for_timeout(400)
+    verifier(await pg.evaluate('APP.rapport.techniciens.filter(x => !x.principal).map(x => x.nom)') == ['Thomas BERNARD'],
+             'soi-même encore parmi les collègues après « Mes informations »')
+    await t.fermer()
+    return t
+
+
+async def test_synchro_pc_telephone(nav, adresse):
+    """Fichier commun : fusion sans doublon dans les deux sens, suppressions suivies, photos transmises."""
+    pc = await Telephone(nav, adresse).ouvrir()
+    tel = await Telephone(nav, adresse).ouvrir()
+    a, b = pc.pg, tel.pg
+    await pc.identite('René', 'TISSOT')
+    await pc.client('ACME')
+    await pc.evenement('Contrôle des carters.', nature='constat', categorie=4)
+    # le PC crée le fichier commun (accès direct au fichier simulé, comme Chrome/Edge sur PC)
+    await a.evaluate('''() => {
+      window.__fichierSynchro = '';
+      const h = { name: 'synchro-bfr.json', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+        getFile: async () => new File([window.__fichierSynchro], 'synchro-bfr.json'),
+        createWritable: async () => ({ write: async (b) => { window.__fichierSynchro = await b.text(); }, close: async () => {} }) };
+      window.showSaveFilePicker = async () => h; window.showOpenFilePicker = async () => [h]; }''')
+    await pc.menu('synchro')
+    await a.click('.sheet.open [data-sync="creer"]')
+    await a.wait_for_selector('#syncResultat:not([hidden])', timeout=15000)
+    f1 = await a.evaluate('window.__fichierSynchro')
+    verifier(len(json.loads(f1)['rapports']) == 1, 'fichier commun créé sans le rapport')
+    await pc.fermer_feuilles()
+    # nouvelle intervention sur le PC (DELTA, avec photo) : ACME passe dans l'historique
+    await pc.menu('nouveau')
+    await a.wait_for_timeout(600)
+    await pc.fermer_feuilles()
+    await pc.client('DELTA')
+    await pc.evenement('Remplacement du capteur.', photos=['paysage-1.jpg'], nature='travail', resultat='resolu')
+    # le téléphone : rapport GAMMA en cours, puis ouvre le fichier commun (parcours téléphone)
+    await b.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
+    await tel.fermer_feuilles()                 # « Mes informations » pas encore remplies sur le téléphone
+    await tel.client('GAMMA')
+    await tel.evenement('Bruit sur le réducteur.', nature='constat', categorie=4)
+    await b.evaluate('() => { window.showOpenFilePicker = undefined; window.showSaveFilePicker = undefined; }')   # comme sur iPhone
+    await tel.menu('synchro')
+    verifier(await b.is_visible('.sheet.open [data-sync="ouvrir"]'), 'parcours téléphone attendu sans accès direct au fichier')
+    await b.set_input_files('#syncFichier', files=[{'name': 'synchro-bfr.json', 'mimeType': 'application/json', 'buffer': f1.encode('utf-8')}])
+    await b.wait_for_selector('#syncResultat:not([hidden])', timeout=15000)
+    verifier('1 nouveau rapport' in await b.inner_text('#syncResultat'), 'résumé : %s' % await b.inner_text('#syncResultat'))
+    verifier(await b.evaluate('APP.rapport.client.nom') == 'GAMMA', 'le rapport en cours du téléphone ne doit pas changer')
+    verifier(await b.evaluate('APP.reglages.technicien.nom') == 'TISSOT', 'réglages (identité) non repris du PC')
+    async with b.expect_download(timeout=15000) as dl:
+        await b.click('.sheet.open [data-sync="enregistrer"]')
+    f2 = open(await (await dl.value).path(), encoding='utf-8').read()
+    verifier(sorted(r['client']['nom'] for r in json.loads(f2)['rapports']) == ['ACME', 'GAMMA'], 'fichier après le téléphone')
+    await tel.fermer_feuilles()
+    # le PC : synchro (fichier relu et réécrit), puis suppression d'ACME et modification de DELTA
+    await a.evaluate('(t) => { window.__fichierSynchro = t; }', f2)
+    await pc.menu('synchro')
+    await a.click('.sheet.open [data-sync="maintenant"]')
+    await a.wait_for_selector('#syncResultat:not([hidden])', timeout=15000)
+    await pc.fermer_feuilles()
+    acme = await a.evaluate('JSON.parse(localStorage["sav3.rapports"]).find(r => r.client.nom === "ACME").id')
+    await pc.menu('historique')
+    await a.click('.sheet.open [data-suppr="%s"]' % acme)
+    await a.wait_for_timeout(600)
+    await pc.fermer_feuilles()
+    await pc.evenement('Essais en production : OK.', nature='travail', resultat='resolu')
+    await pc.menu('synchro')
+    await a.click('.sheet.open [data-sync="maintenant"]')
+    await a.wait_for_selector('#syncResultat:not([hidden])', timeout=15000)
+    f4 = await a.evaluate('window.__fichierSynchro')
+    d4 = json.loads(f4)
+    verifier(sorted(r['client']['nom'] for r in d4['rapports']) == ['DELTA', 'GAMMA'] and acme in d4['supprimes']['r'],
+             'fichier après le PC : %s' % sorted(r['client']['nom'] for r in d4['rapports']))
+    # le téléphone reçoit tout : ACME supprimé, DELTA à jour avec sa photo, aucun doublon
+    await tel.fermer_feuilles()
+    await tel.menu('synchro')
+    await b.set_input_files('#syncFichier', files=[{'name': 'synchro-bfr.json', 'mimeType': 'application/json', 'buffer': f4.encode('utf-8')}])
+    await b.wait_for_selector('#syncResultat:not([hidden])', timeout=15000)
+    hist = await b.evaluate('JSON.parse(localStorage["sav3.rapports"]).map(r => r.client.nom).sort()')
+    verifier(hist == ['DELTA', 'GAMMA'], 'téléphone après synchro : %s' % hist)
+    delta = await b.evaluate('''async () => { const id = JSON.parse(localStorage["sav3.rapports"]).find(r => r.client.nom === "DELTA").id;
+      const r = await RapportDB.getRapport(id); return { evs: r.evenements.length, photo: !!(r.evenements[0].photos[0] || {}).dataUrl }; }''')
+    verifier(delta == {'evs': 2, 'photo': True}, 'DELTA sur le téléphone : %s' % delta)
+    # une deuxième synchro de suite ne change rien (rien de « plus récent » inventé)
+    texte = await b.evaluate('(t) => APP.synchro.avec(t).then(r => r.resume.join(" "))', f4)
+    verifier('Rien de nouveau' in texte, 'synchro répétée : %s' % texte)
+    # règles de fusion : fiches SAV et techniciens (la plus récente gagne, suppressions datées)
+    regles = await b.evaluate('''() => {
+      const vide = { r: {}, f: {}, t: {} };
+      const loc = { rapports: [], fiches: [{ id: 'f1', maj: '2026-01-02', x: 1 }],
+        techniciens: [{ nom: 'Luc PETIT', maj: '2026-01-01' }, { nom: 'Paul', maj: '2026-01-05' }], annuaire: { fiches: {} }, reglages: {}, supprimes: vide };
+      const dist = { fiches: [{ id: 'f1', maj: '2026-01-03', x: 2 }, { id: 'f2', maj: '2026-01-01' }],
+        techniciens: [{ nom: 'luc petit', maj: '2026-01-04', site: 'Blyes' }], supprimes: { t: { paul: '2026-01-06' }, f: { f2: '2026-01-02' } } };
+      const r = APP.synchro.fusion(loc, dist).fichier;
+      return { f: r.fiches.map(x => x.id + ':' + (x.x || '')), t: r.techniciens.map(x => x.nom + ':' + (x.site || '')) }; }''')
+    verifier(regles == {'f': ['f1:2'], 't': ['luc petit:Blyes']}, 'règles de fusion : %s' % regles)
+    await pc.fermer()
+    await tel.fermer()
+    pc.erreurs += tel.erreurs
+    return pc
+
+
 TESTS = [test_identite_et_numeros, test_photos_conservees, test_rapport_pdf_et_word,
          test_historique_et_menage, test_reglages, test_sav_et_audit, test_dictee, test_import_clients,
          test_annuaire, test_chrono_plusieurs_jours, test_formation, test_fiche_responsable_sav,
-         test_balayage_formation_fiches, test_techniciens_et_numero]
+         test_balayage_formation_fiches, test_techniciens_et_numero, test_pause_journee, test_demande_client,
+         test_collegue_soi_meme, test_synchro_pc_telephone]
 # BFR_TEST=nom_du_test : ne lancer qu'un seul test (ex. BFR_TEST=test_rapport_pdf_et_word)
 if os.environ.get('BFR_TEST'):
     TESTS = [f for f in TESTS if f.__name__ == os.environ['BFR_TEST']]

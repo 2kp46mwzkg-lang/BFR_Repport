@@ -112,6 +112,22 @@ pièces à emporter, consignes) et vous l'envoyer par e-mail.
   l'intervention »**. Tout est déjà rempli ; les consignes sont rappelées en tête.
 - **N° d'intervention** : si le responsable SAV en a donné un, c'est le numéro de votre
   rapport (il remplace la numérotation automatique pour cette intervention).
+- **Vous êtes** : touchez votre nom parmi les personnes de la fiche (le destinataire est
+  proposé). Les autres sont vos collègues sur site ; vous n'apparaissez jamais comme votre
+  propre collègue.
+
+## 4 ter. Synchroniser le PC et le téléphone
+
+☰ → **Synchroniser PC ⇄ téléphone**. Les deux appareils partagent un fichier commun
+(`synchro-bfr.json`) rangé dans votre OneDrive (ou iCloud Drive, Google Drive) :
+
+- **Première fois**, sur l'appareil qui a le plus de données : *Créer le fichier commun* et le
+  ranger dans le OneDrive.
+- **Sur le PC** (Chrome ou Edge) : *Synchroniser maintenant* ; l'application retrouve le
+  fichier toute seule.
+- **Sur le téléphone** : *1. Ouvrir le fichier commun* (Fichiers → OneDrive), puis
+  *2. Enregistrer le fichier commun* au même endroit en **remplaçant** l'ancien.
+- Rien ne passe par l'e-mail ; la version la plus récente de chaque rapport gagne, sans doublon.
 - **Pièces à emporter** : sur place, touchez pour chacune **« Laissée sur site »** ou
   **« Rapportée »** (modifiez la quantité si vous n'en laissez qu'une partie). Seules les
   pièces laissées sur site sont dans le rapport du client.

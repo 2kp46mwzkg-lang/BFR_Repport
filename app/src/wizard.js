@@ -16,6 +16,12 @@
      3. Participants : nom, fonction, évaluation et signature de chacun
         (feuille d'émargement)
      4. Bilan (ce qui manque pour valider la formation) et photos
+   Demande du client (4e nature), en 4 étapes :
+     1. Type de demande (devis pièces, devis intervention, audit, formation,
+        modification, autre) et machine
+     2. Détail (texte ou dictée) et pièces demandées (désignation, réf., quantité)
+     3. Demandeur et délai souhaité
+     4. Photos
    L'évènement est enregistré dès la première étape et reste modifiable :
    on peut rouvrir l'assistant à tout moment, rien n'est perdu.
    ========================================================================= */
@@ -49,6 +55,7 @@
          Une formation rouvre sur ses participants (émargement en cours). */
       this.etape = this.estFormation()
         ? (this.titreFormation() ? 3 : 1)
+        : this.estDemande() ? (this.dm().type ? 2 : 1)
         : (evenement.domaine ? 2 : 1);
       this.reconnaissance = null;
       this.ecoute = false;
@@ -59,6 +66,17 @@
     categories() { return this.S.categories || []; }
     estTravail() { return this.ev.nature === 'travail'; }
     estFormation() { return this.ev.nature === 'formation'; }
+    estDemande() { return this.ev.nature === 'demande'; }
+    /* Demande du client : son objet est créé au premier besoin. Le demandeur proposé
+       est le contact du client de l'intervention. */
+    dm() {
+      if (!this.ev.demande || typeof this.ev.demande !== 'object') {
+        const c = this.ctx.client || {};
+        this.ev.demande = { type: '', demandeur: valeur(c.contact), fonction: valeur(c.fonction), contact: '', delai: '', pieces: [] };
+      }
+      if (!Array.isArray(this.ev.demande.pieces)) this.ev.demande.pieces = [];
+      return this.ev.demande;
+    }
     /* Fiche de formation de l'évènement, créée au premier besoin. */
     fm() {
       if (!this.ev.formation || typeof this.ev.formation !== 'object') {
@@ -76,7 +94,7 @@
     }
     /* « Conduite de la machine, Changement de format » (sujets choisis + sujet écrit). */
     titreFormation() { return Report.titreFormation(this.fm()); }
-    libelleNature() { return this.estFormation() ? 'Formation' : (this.estTravail() ? 'Travail réalisé' : 'Constat'); }
+    libelleNature() { return this.estFormation() ? 'Formation' : this.estDemande() ? 'Demande client' : (this.estTravail() ? 'Travail réalisé' : 'Constat'); }
 
     ouvrir() {
       const icoClose = (window.ICO && window.ICO.close(20)) || '✕';
@@ -118,13 +136,30 @@
           else if (a === 'fm-signer-tous') this.signerTous();
           else if (a === 'fm-tous-acquis') this.tousAcquis();
           else if (a === 'fm-aller') this.aller(+b.dataset.etape);
+          else if (a === 'dm-ajouter-piece') this.ajouterPieceDemande();
+          else if (a === 'dm-retirer-piece') { this.dm().pieces.splice(+b.dataset.k, 1); this.maj(); this.rendre(true); }
           return;
         }
         const n = e.target.closest('[data-nature]');
         if (n) {
           this.ev.nature = n.dataset.nature;
           if (this.estFormation()) this.fm();
+          if (this.estDemande()) this.dm();
           this.maj(); this.rendre();
+          return;
+        }
+        const td = e.target.closest('[data-type-demande]');
+        if (td) {
+          this.dm().type = td.dataset.typeDemande;
+          this.ev.heure = this.ev.heure || new Date().toISOString();
+          this.maj(); this.rendre(true);
+          return;
+        }
+        const dl = e.target.closest('[data-delai]');
+        if (dl) {
+          const d = this.dm();
+          d.delai = d.delai === dl.dataset.delai ? '' : dl.dataset.delai;
+          this.maj(); this.rendre(true);
           return;
         }
         const intit = e.target.closest('[data-intitule]');
@@ -210,6 +245,7 @@
           return;
         }
         if (this.saisieChampFormation(t)) return;
+        if (this.saisieChampDemande(t)) return;
         if (t.dataset && (t.dataset.pNom !== undefined || t.dataset.pFonction !== undefined)) {
           const pa = this.fm().participants[+(t.dataset.pNom !== undefined ? t.dataset.pNom : t.dataset.pFonction)];
           if (pa) {
@@ -223,6 +259,7 @@
       overlay.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter') return;
         if (e.target.id === 'fmPoint') { e.preventDefault(); this.ajouterPoint(); }
+        else if (['dmPcDenom', 'dmPcRef', 'dmPcQte'].indexOf(e.target.id) >= 0) { e.preventDefault(); this.ajouterPieceDemande(); }
         else if (e.target.id === 'fmNom' || e.target.id === 'fmFonction') { e.preventDefault(); this.ajouterParticipant(); }
       });
 
@@ -285,6 +322,19 @@
       return true;
     }
 
+    /* Champs de la demande (demandeur, fonction, contact, quantité d'une pièce) :
+       enregistrés à la frappe, sans redessiner l'étape. */
+    saisieChampDemande(t) {
+      const champs = { dmDemandeur: 'demandeur', dmFonction: 'fonction', dmContact: 'contact' };
+      if (t && champs[t.id]) { this.dm()[champs[t.id]] = t.value; this.maj(); return true; }
+      if (t && t.dataset && t.dataset.dmQte !== undefined) {
+        const pc = this.dm().pieces[+t.dataset.dmQte];
+        if (pc) { pc.quantite = Math.max(1, parseInt(t.value, 10) || 1); this.maj(); }
+        return true;
+      }
+      return false;
+    }
+
     toast(msg) { if (this.ctx.toast) this.ctx.toast(msg); }
 
     maj() { if (this.ctx.onMaj) this.ctx.onMaj(this.ev); }
@@ -297,6 +347,14 @@
         this.maj();
         const b = Report.bilanFormation(this.ev);
         this.toast(b.complet ? 'Formation enregistrée : complète' : 'Formation enregistrée — reste à compléter : ' + b.manques.join(', '));
+        this.fermer();
+        return;
+      }
+      if (this.estDemande()) {
+        if (!this.dm().type) { this.aller(1); this.toast('Choisissez d\'abord le type de demande'); return; }
+        this.ev.heure = this.ev.heure || new Date().toISOString();
+        this.maj();
+        this.toast('Demande enregistrée');
         this.fermer();
         return;
       }
@@ -329,7 +387,8 @@
       // le domaine est obligatoire dès la sortie de l'étape 1 (avant : bloqué seulement à l'étape 3) ;
       // pour une formation, c'est l'intitulé
       if (n >= 2 && this.estFormation() && !this.titreFormation()) { this.toast('Choisissez d\'abord le ou les sujets de la formation'); return; }
-      if (n >= 2 && !this.estFormation() && !this.ev.domaine) { this.toast('Choisissez d\'abord le domaine'); return; }
+      if (n >= 2 && this.estDemande() && !this.dm().type) { this.toast('Choisissez d\'abord le type de demande'); return; }
+      if (n >= 2 && !this.estFormation() && !this.estDemande() && !this.ev.domaine) { this.toast('Choisissez d\'abord le domaine'); return; }
       if (this.ecoute && n !== 2) this.arreterDictee();
       this.etape = n;
       this.rendre();
@@ -340,9 +399,10 @@
        ajout d'un participant…) au lieu de remonter en haut. */
     rendre(garderPosition) {
       const haut = this.corps.scrollTop;
-      const formation = this.estFormation();
+      const formation = this.estFormation(), demande = this.estDemande();
       const libelles = formation
         ? ['Formation', 'Programme', 'Participants et émargement', 'Bilan et photos']
+        : demande ? ['Type de demande', 'Détail et pièces', 'Demandeur et délai', 'Photos']
         : ['Nature et domaine', 'Annotation', 'Photo', this.estTravail() ? 'Résultat' : 'Catégorie'];
       this.overlay.querySelector('#assistantProgres').innerHTML = [1, 2, 3, 4].map(function (i) {
         const cls = ['pas'];
@@ -352,10 +412,14 @@
       }, this).join('') + `<span class="pas-libelle">Étape ${this.etape}/4 — ${libelles[this.etape - 1]}</span>`;
       this.overlay.querySelector('#assistantTitre').textContent = this.libelleNature();
       this.overlay.classList.toggle('mode-formation', formation);
+      this.overlay.classList.toggle('mode-demande', demande);
 
       const rendus = formation
         ? { 1: () => this.etapeDomaine(), 2: () => this.etapeProgramme(), 3: () => this.etapeParticipants(),
             4: () => this.etapeBilanFormation() }
+        : demande
+        ? { 1: () => this.etapeDomaine(), 2: () => this.etapeDetailDemande(), 3: () => this.etapeDemandeur(),
+            4: () => this.etapePhoto('Photos de la demande', 'Facultatif : la pièce à remplacer, sa plaque, la zone à modifier… Annotez-les au doigt si besoin.') }
         : { 1: () => this.etapeDomaine(), 2: () => this.etapeAnnotation(), 3: () => this.etapePhoto(),
             4: () => (this.estTravail() ? this.etapeResultat() : this.etapeCategorie()) };
       this.corps.innerHTML = rendus[this.etape]();
@@ -364,7 +428,7 @@
       if (this.etape > 1) nav.push('<button class="btn grey" data-a="retour">← Retour</button>');
       if (this.etape < 4) nav.push('<button class="btn" data-a="suivant">Suivant →</button>');
       else nav.push('<button class="btn or" data-a="enregistrer">' + ((window.ICO && window.ICO.check(16)) || '') + ' Terminer</button>');
-      if (formation ? Report.evRenseigne(this.ev) : this.ev.domaine) {
+      if ((formation || demande) ? Report.evRenseigne(this.ev) : this.ev.domaine) {
         nav.push('<button class="btn danger" data-a="supprimer" aria-label="Supprimer" title="Supprimer">' +
           ((window.ICO && window.ICO.trash && window.ICO.trash(16)) || '') + '<span class="nav-texte">Supprimer</span></button>');
       }
@@ -374,20 +438,24 @@
 
     etapeDomaine() {
       const d = this.domaineCourant();
-      const travail = this.estTravail(), formation = this.estFormation();
+      const travail = this.estTravail(), formation = this.estFormation(), demande = this.estDemande();
       const icoT = (window.ICO && window.ICO.wrench(22)) || '🔧';
       const icoC = (window.ICO && window.ICO.eye(22)) || '🔍';
       const icoF = (window.ICO && window.ICO.formation && window.ICO.formation(22)) || '🎓';
+      const icoD = (window.ICO && window.ICO.demande && window.ICO.demande(22)) || '💬';
       const natures = `<p class="assistant-question">Qu'enregistrez-vous ?</p>
         <div class="natures">
           <button type="button" class="nature travail${travail ? ' on' : ''}" data-nature="travail">
             <span class="ico">${icoT}</span><span class="lib">Travail réalisé<small>ce que vous avez fait</small></span></button>
-          <button type="button" class="nature constat${travail || formation ? '' : ' on'}" data-nature="constat">
+          <button type="button" class="nature constat${travail || formation || demande ? '' : ' on'}" data-nature="constat">
             <span class="ico">${icoC}</span><span class="lib">Constat<small>ce que vous avez observé</small></span></button>
+          <button type="button" class="nature demande${demande ? ' on' : ''}" data-nature="demande">
+            <span class="ico">${icoD}</span><span class="lib">Demande client<small>devis pièces ou intervention, audit, modification…</small></span></button>
           <button type="button" class="nature formation${formation ? ' on' : ''}" data-nature="formation">
             <span class="ico">${icoF}</span><span class="lib">Formation<small>opérateurs formés : programme, évaluation, émargement</small></span></button>
         </div>`;
       if (formation) return natures + this.etapeIntitule();
+      if (demande) return natures + this.etapeTypeDemande();
       return natures + `
         <p class="assistant-question" style="margin-top:18px">Sur quel domaine ?</p>
         <div class="domaines">
@@ -451,6 +519,71 @@
             }).join('')}
           </select>
         </div>` : '';
+    }
+
+    /* ---------- demande du client ---------- */
+
+    /* Étape 1 d'une demande : son type et la machine concernée. */
+    etapeTypeDemande() {
+      const d = this.dm();
+      return `<p class="assistant-question" style="margin-top:18px">Que demande le client ?</p>
+        <div class="dm-types">${(Report.TYPES_DEMANDE || []).map(t => `<button type="button" class="dm-type${d.type === t.id ? ' on' : ''}"
+          data-type-demande="${esc(t.id)}" aria-pressed="${d.type === t.id}"><strong>${esc(t.libelle)}</strong>${t.note ? `<small>${esc(t.note)}</small>` : ''}</button>`).join('')}</div>
+        ${this.selectMachine()}`;
+    }
+
+    /* Étape 2 : le détail (écrit ou dicté) et les pièces demandées. */
+    etapeDetailDemande() {
+      const d = this.dm();
+      const devisPieces = d.type === 'devis-pieces';
+      const exemples = {
+        'devis-pieces': 'Ex. Le client souhaite un kit d\'usure complet pour la découpe (courroies, roulements, lames) à garder en stock.',
+        'devis-intervention': 'Ex. Révision complète de la ligne pendant l\'arrêt d\'été (semaine 32), remplacement des guides de chaîne.',
+        'audit': 'Ex. Audit de la ligne 2 : baisse de cadence et arrêts fréquents en sortie de moulage depuis le changement de format.',
+        'formation': 'Ex. Formation de l\'équipe de nuit (4 opérateurs) à la conduite et au changement de format.',
+        'amelioration': 'Ex. Ajout d\'un format 250 g ; étude d\'un convoyeur de sortie plus long.'
+      };
+      const icoPlus = (window.ICO && window.ICO.plus(16)) || '+';
+      const icoRm = (window.ICO && window.ICO.close(14)) || '✕';
+      return `<p class="assistant-question">Détail de la demande</p>
+        <p class="assistant-note">Ce que le client attend, aussi précis que possible : c'est ce qui servira à faire le devis ou à organiser la suite.</p>
+        ${this.zoneTexte(exemples[d.type] || 'Ex. Le client demande…', 5)}
+        <p class="assistant-question" style="margin-top:18px">${devisPieces ? 'Pièces demandées' : 'Pièces concernées (facultatif)'}</p>
+        ${d.pieces.length ? `<div class="dm-pieces">${d.pieces.map((p, k) => `<div class="dm-piece">
+            <input type="number" min="1" inputmode="numeric" class="dm-qte" data-dm-qte="${k}" value="${esc(p.quantite || 1)}" aria-label="Quantité">
+            <span class="dm-piece-txt"><strong>${esc(p.denomination || '—')}</strong>${p.reference ? `<small>Réf. ${esc(p.reference)}</small>` : ''}</span>
+            <button type="button" class="dm-rm" data-a="dm-retirer-piece" data-k="${k}" aria-label="Retirer">${icoRm}</button></div>`).join('')}</div>` : ''}
+        <div class="dm-ajout">
+          <div class="field"><label for="dmPcDenom">Désignation</label><input type="text" id="dmPcDenom" autocomplete="off" placeholder="Ex. Courroie crantée HTD 8M"></div>
+          <div class="grid2">
+            <div class="field"><label for="dmPcRef">Référence</label><input type="text" id="dmPcRef" autocomplete="off" placeholder="Facultatif"></div>
+            <div class="field"><label for="dmPcQte">Quantité</label><input type="number" id="dmPcQte" min="1" inputmode="numeric" value="1"></div>
+          </div>
+          <button type="button" class="btn ghost wide" data-a="dm-ajouter-piece">${icoPlus} Ajouter la pièce</button>
+        </div>`;
+    }
+    ajouterPieceDemande() {
+      const val = (id) => { const el = this.overlay.querySelector('#' + id); return el ? valeur(el.value) : ''; };
+      const denom = val('dmPcDenom'), ref = val('dmPcRef');
+      if (!denom && !ref) { this.toast('Indiquez la désignation ou la référence de la pièce'); return; }
+      this.dm().pieces.push({ id: nouvelId('dp'), denomination: denom, reference: ref, quantite: Math.max(1, parseInt(val('dmPcQte'), 10) || 1) });
+      this.ev.heure = this.ev.heure || new Date().toISOString();
+      this.maj(); this.rendre(true);
+      const champ = this.overlay.querySelector('#dmPcDenom');
+      if (champ) champ.focus();
+    }
+
+    /* Étape 3 : qui demande, comment le joindre, et pour quand. */
+    etapeDemandeur() {
+      const d = this.dm();
+      return `<p class="assistant-question">Qui fait la demande ?</p>
+        <div class="grid2">
+          <div class="field"><label for="dmDemandeur">Demandeur</label><input type="text" id="dmDemandeur" autocomplete="off" value="${esc(d.demandeur)}" placeholder="Ex. M. Rivière"></div>
+          <div class="field"><label for="dmFonction">Fonction</label><input type="text" id="dmFonction" autocomplete="off" value="${esc(d.fonction)}" placeholder="Ex. Responsable maintenance"></div>
+        </div>
+        <div class="field"><label for="dmContact">Téléphone ou e-mail (facultatif)</label><input type="text" id="dmContact" autocomplete="off" value="${esc(d.contact)}" placeholder="Si ce n'est pas le contact habituel"></div>
+        <p class="assistant-question" style="margin-top:16px">Délai souhaité</p>
+        <div class="fm-puces">${(Report.DELAIS_DEMANDE || []).map(x => `<button type="button" class="fm-puce${d.delai === x.id ? ' on' : ''}" data-delai="${esc(x.id)}" aria-pressed="${d.delai === x.id}">${esc(x.libelle)}</button>`).join('')}</div>`;
     }
 
     /* ---------- formation des opérateurs ---------- */
@@ -1177,7 +1310,7 @@
       opts = opts || {};
       // « travail » (travail réalisé), « constat » (observation avec priorité)
       // ou « formation » (session de formation des opérateurs)
-      const nature = ['travail', 'formation'].indexOf(opts.nature) >= 0 ? opts.nature : 'constat';
+      const nature = ['travail', 'formation', 'demande'].indexOf(opts.nature) >= 0 ? opts.nature : 'constat';
       const ev = {
         id: 'e' + Date.now() + Math.random().toString(36).slice(2, 6),
         domaine: opts.domaine || '',

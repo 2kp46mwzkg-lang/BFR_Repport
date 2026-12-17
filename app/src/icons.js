@@ -208,6 +208,22 @@
         sz || 18, cls
       );
     },
+    // Synchronisation : deux flèches en cercle
+    sync: function (sz, cls) {
+      return duo(
+        '<circle cx="12" cy="12" r="8"/>',
+        '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
+        sz || 18, cls
+      );
+    },
+    // Demande du client : bulle de discussion avec un document (devis, audit…)
+    demande: function (sz, cls) {
+      return duo(
+        '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.1A8 8 0 1 1 21 12z"/>',
+        '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.1A8 8 0 1 1 21 12z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/>',
+        sz || 18, cls
+      );
+    },
     // Formation des opérateurs : toque de diplômé
     formation: function (sz, cls) {
       return duo(
