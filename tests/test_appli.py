@@ -1832,9 +1832,8 @@ async def test_synchro_pc_telephone(nav, adresse):
     await neuf.client('EPSILON')
     await c.evaluate('() => { window.showOpenFilePicker = undefined; window.showSaveFilePicker = undefined; }')
     await neuf.menu('synchro')
-    verifier('n\'existe pas encore' in await c.inner_text('#syncActions'), 'le choix « première fois » doit être proposé')
-    await c.click('.sheet.open [data-sync="creer"]')
-    await c.wait_for_selector('.sheet.open .sync-enregistrer', timeout=15000)
+    verifier(await c.is_visible('.sheet.open [data-sync="ouvrir"]') and await c.is_visible('.sheet.open .sync-enregistrer'),
+             'les deux boutons (mettre à jour / envoyer) doivent être visibles')
     async with c.expect_download(timeout=15000) as dl:
         await c.click('.sheet.open .sync-enregistrer')
     cree = json.loads(open(await (await dl.value).path(), encoding='utf-8').read())
@@ -1856,12 +1855,44 @@ async def test_synchro_pc_telephone(nav, adresse):
     await m.evaluate('''() => { window.__ecrit = null; window.showSaveFilePicker = async () => ({
       createWritable: async () => ({ write: async (b) => { window.__ecrit = await b.text(); }, close: async () => {} }) }); }''')
     await m.set_input_files('#syncFichier', files=[{'name': 'synchro-bfr.json', 'mimeType': 'application/json', 'buffer': ('\ufeff' + f4).encode('utf-8')}])
-    await m.wait_for_selector('.sheet.open .sync-enregistrer', timeout=15000)
+    await m.wait_for_selector('.sheet.open .sync-pret', timeout=15000)
+    verifier(await m.is_visible('.sheet.open [data-sync="ouvrir"]') and await m.is_visible('.sheet.open .sync-envoyer'), 'Android : recevoir et envoyer visibles')
     await m.click('.sheet.open .sync-enregistrer')
     await m.wait_for_timeout(800)
     ecrit = await m.evaluate('window.__ecrit')
     verifier(ecrit and sorted(x['client']['nom'] for x in json.loads(ecrit)['rapports']) == ['DELTA', 'GAMMA'], 'fichier non écrit par « Enregistrer sous »')
+    # Android : « Envoyer vers OneDrive » partage un .txt (Android ne partage pas les .json)
+    await m.evaluate('''() => { window.__partage = null; navigator.canShare = (d) => d.files[0].name.endsWith('.txt');
+      navigator.share = async (d) => { window.__partage = { nom: d.files[0].name, texte: await d.files[0].text() }; }; }''')
+    await m.click('.sheet.open .sync-envoyer')
+    await m.wait_for_timeout(800)
+    partage = await m.evaluate('window.__partage')
+    verifier(partage and partage['nom'] == 'synchro-bfr-telephone.txt' and json.loads(partage['texte'])['type'] == 'synchro-bfr', 'envoi vers OneDrive : %s' % (partage or {}).get('nom'))
     await ctx.close()
+    # PC, dossier partagé : le fichier du PC et celui envoyé par le téléphone sont réunis en un seul
+    dos = await Telephone(nav, adresse).ouvrir()
+    q = dos.pg
+    await q.wait_for_selector('.sheet.open [data-sk="technicien.prenom"]', timeout=8000)
+    await dos.fermer_feuilles()
+    await q.evaluate('''([pc, tel]) => {
+      const fichiers = { 'synchro-bfr.json': pc, 'synchro-bfr-telephone 1.txt': tel, 'notes.txt': 'autre' };
+      window.__dossier = fichiers;
+      const fh = (nom) => ({ kind: 'file', name: nom, getFile: async () => new File([fichiers[nom]], nom),
+        createWritable: async () => ({ write: async (b) => { fichiers[nom] = await b.text(); }, close: async () => {} }) });
+      const d = { kind: 'directory', name: 'Synchro BFR', queryPermission: async () => 'granted',
+        entries: async function* () { for (const n of Object.keys(fichiers)) yield [n, fh(n)]; },
+        getFileHandle: async (n, o) => { if (!(n in fichiers)) { if (o && o.create) fichiers[n] = ''; else throw new Error('absent'); } return fh(n); },
+        removeEntry: async (n) => { delete fichiers[n]; } };
+      window.showDirectoryPicker = async () => d; }''', [f1, partage['texte']])
+    await dos.menu('synchro')
+    await q.click('.sheet.open [data-sync="dossier"]')
+    await q.wait_for_selector('#syncResultat:not([hidden])', timeout=15000)
+    reste = await q.evaluate('Object.keys(window.__dossier).sort()')
+    verifier(reste == ['notes.txt', 'synchro-bfr.json'], 'dossier après synchro : %s' % reste)
+    noms = sorted(x['client']['nom'] for x in json.loads(await q.evaluate('window.__dossier["synchro-bfr.json"]'))['rapports'])
+    verifier(noms == ['ACME', 'DELTA', 'GAMMA'] or noms == ['DELTA', 'GAMMA'], 'fichier unique du dossier : %s' % noms)
+    verifier('réunis en un seul' in await q.inner_text('#syncResultat'), 'résumé du dossier : %s' % await q.inner_text('#syncResultat'))
+    await dos.fermer()
     # PC dont le navigateur refuse l'accès au fichier : bascule sur « Ouvrir / Enregistrer »
     refus = await Telephone(nav, adresse).ouvrir()
     r = refus.pg

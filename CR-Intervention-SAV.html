@@ -16743,6 +16743,33 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
     return telecharger(blob, NOM_SYNCHRO);
   }
 
+  /* Android : une application web peut LIRE un fichier de OneDrive mais pas y écrire.
+     Le téléphone ENVOIE donc son fichier à l'application OneDrive (ou Drive, Partage à
+     proximité…) par le menu Partager ; Android ne partage pas les .json : fichier .txt.
+     Le PC réunit ensuite tous les fichiers du dossier en un seul (synchroDossier). */
+  const NOM_SYNCHRO_ENVOI = 'synchro-bfr-telephone.txt';
+  const FICHIERS_SYNCHRO = /^synchro-bfr.*\.(json|txt)$/i;
+  const estAndroid = () => /Android/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+  async function envoyerFichierSynchro(blob) {
+    const fichier = new File([blob], NOM_SYNCHRO_ENVOI, { type: 'text/plain' });
+    let peut = false;
+    try { peut = !!(navigator.canShare && navigator.canShare({ files: [fichier] })); } catch (e) { peut = false; }
+    if (peut) {
+      try { await navigator.share({ files: [fichier], title: 'Synchronisation BFR' }); return 'partage'; } catch (e) {
+        if (e && e.name === 'AbortError') return '';
+      }
+    }
+    return (await telecharger(blob, NOM_SYNCHRO_ENVOI)) ? 'telecharge' : '';
+  }
+
+  /* Contenu de cet appareil au format du fichier commun, sans rien modifier ici. */
+  async function fichierLocalSynchro(opts) {
+    const res = fusionSynchro(await etatLocalSynchro(opts), {}, opts);
+    const moi = appareilCourant();
+    res.fichier.appareils[moi.id] = { nom: moi.nom, derniere: new Date().toISOString() };
+    return new Blob([JSON.stringify(res.fichier)], { type: 'application/json' });
+  }
+
   /* ---------- Écran « Synchroniser » ---------- */
   function texteDerniereSynchro() {
     const i = Store.get(CLE_SYNCHRO, null);
@@ -16767,8 +16794,9 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       <details class="sync-aide"><summary>Comment faire ?</summary>
         <ol class="liste" style="font-size:13.5px">
           <li><strong>Première fois</strong>, sur l'appareil qui a le plus de données : « Créer le fichier commun » et rangez-le dans votre OneDrive (ou iCloud Drive, Google Drive).</li>
-          <li><strong>Sur le PC</strong> (Chrome ou Edge) : « Synchroniser maintenant ». L'application relit et réécrit elle-même le fichier.</li>
-          <li><strong>Sur le téléphone</strong> : « Ouvrir le fichier commun » (dans Fichiers → OneDrive…), puis « Enregistrer le fichier commun »
+          <li><strong>Sur le PC</strong> (Chrome ou Edge) : choisissez une fois le <em>dossier partagé</em>, puis « Synchroniser maintenant ». L'application réunit tous les fichiers de synchro du dossier en un seul.</li>
+          <li><strong>Sur un téléphone Android</strong> : choisissez le fichier commun dans OneDrive (le téléphone se met à jour), puis « Envoyer vers OneDrive… » dans le dossier partagé (Android ne laisse pas une application web écrire dans OneDrive).</li>
+          <li><strong>Sur un iPhone</strong> : « Ouvrir le fichier commun » (dans Fichiers → OneDrive…), puis « Enregistrer le fichier commun »
             au <em>même endroit</em> en le remplaçant (iPhone : Enregistrer dans Fichiers → même dossier → Remplacer).</li>
           <li>Synchronisez l'appareil où vous avez travaillé, puis l'autre : ils ont alors exactement la même chose, sans doublon.</li>
         </ol>
@@ -16777,8 +16805,15 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       </details>
       <button class="btn grey wide" style="margin-top:12px" data-a="fermer">Fermer</button></div>`, async (panneau) => {
       const zone = $('#syncActions', panneau), resultat = $('#syncResultat', panneau);
-      let fichierPret = null;
+      let fichierPret = null, recu = false;
       const opts = () => ({ liste: !$('#syncListe', panneau) || $('#syncListe', panneau).checked });
+      /* Fichier à envoyer : après une réception, le résultat de la fusion ; sinon le contenu
+         de cet appareil, préparé dès l'ouverture (le partage doit suivre le toucher). */
+      let fichierLocal = null;
+      const preparerLocal = () => { fichierLocal = null; if (!direct) fichierLocalSynchro(opts()).then(b => { fichierLocal = b; }).catch(() => {}); };
+      const aEnvoyer = async () => fichierPret || fichierLocal || await fichierLocalSynchro(opts());
+      preparerLocal();
+      panneau.addEventListener('change', (ev) => { if (ev.target.id === 'syncListe') { fichierPret = null; preparerLocal(); } });
       const afficher = (lignes, erreur) => {
         resultat.hidden = false;
         resultat.classList.toggle('erreur', !!erreur);
@@ -16798,7 +16833,6 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       /* Première fois : le dossier partagé est encore vide, il n'y a rien à ouvrir. On
          commence donc par CRÉER le fichier commun (ici, ou sur le PC), puis l'autre
          appareil l'ouvre. */
-      const premiereFois = () => !(Store.get(CLE_SYNCHRO, null) || {}).derniere;
       const choixPremiereFois = (creer, ouvrir) => `<div class="sync-premiere">
           <div class="sync-choix">
             <strong>Le fichier commun n'existe pas encore</strong>
@@ -16814,26 +16848,39 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
       const rendreActions = async () => {
         if (direct) {
           const h = await FichierSynchro.lire();
-          zone.innerHTML = h ? `<div class="sync-fichier">${(ICO.fileText && ICO.fileText(16)) || ''} Fichier commun : <strong>${esc(h.name || NOM_SYNCHRO)}</strong></div>
+          const dossierPossible = typeof window.showDirectoryPicker === 'function';
+          const boutonDossier = dossierPossible ? `<button class="btn ${h ? 'ghost' : 'or'} wide" data-sync="dossier">${h ? 'Choisir un autre dossier partagé' : 'Choisir le dossier partagé (OneDrive…) et synchroniser'}</button>` : '';
+          zone.innerHTML = h ? `<div class="sync-fichier">${(ICO.fileText && ICO.fileText(16)) || ''} ${h.kind === 'directory' ? 'Dossier partagé' : 'Fichier commun'} : <strong>${esc(h.name || NOM_SYNCHRO)}</strong></div>
               <button class="btn or wide" data-sync="maintenant">${(ICO.sync && ICO.sync(16)) || ''} Synchroniser maintenant</button>
-              <div class="btnrow" style="margin-top:8px"><button class="btn ghost" data-sync="choisir">Choisir un autre fichier</button></div>`
-            : choixPremiereFois('<button class="btn or wide" data-sync="creer">Créer le fichier commun</button>',
+              ${h.kind === 'directory' ? '<p class="small" style="margin:6px 0 0">Tous les fichiers de synchro du dossier (dont ceux envoyés par le téléphone) sont réunis en un seul.</p>' : ''}
+              <div style="margin-top:8px">${boutonDossier}</div>
+              <div class="btnrow" style="margin-top:8px"><button class="btn ghost" data-sync="choisir">Choisir un seul fichier</button></div>`
+            : (dossierPossible ? `${boutonDossier}<p class="small" style="margin:6px 0 10px">Conseillé : l'application réunit tous les fichiers de synchro du dossier
+                (celui du PC et ceux envoyés par le téléphone) en un seul, sans doublon. Ou bien, avec un fichier précis :</p>` : '') +
+              choixPremiereFois(`<button class="btn ${dossierPossible ? 'ghost' : 'or'} wide" data-sync="creer">Créer le fichier commun</button>`,
                 '<button class="btn ghost wide" data-sync="choisir">Choisir le fichier et synchroniser</button>');
-        } else if (fichierPret) {
-          zone.innerHTML = `<div class="sync-pret">${(ICO.check && ICO.check(18)) || '✓'} <span><strong>Synchronisation faite sur cet appareil.</strong><br>
-              Dernière étape : enregistrer le fichier commun mis à jour dans le dossier partagé, à la place de l'ancien
-              (Android : choisissez le dossier OneDrive / Drive dans la fenêtre, touchez l'ancien fichier pour le remplacer ;
-              iPhone : <em>Enregistrer dans Fichiers</em> → même dossier → <em>Remplacer</em>).</span></div>
-            <button class="btn or wide sync-enregistrer" data-sync="enregistrer">${(ICO.download && ICO.download(16)) || ''} Enregistrer le fichier commun</button>
-            <button class="btn ghost wide" style="margin-top:8px" data-sync="ouvrir">Ouvrir un autre fichier commun</button>${champFichier}`;
-        } else if (premiereFois()) {
-          zone.innerHTML = choixPremiereFois('<button class="btn or wide" data-sync="creer">Créer le fichier commun</button>',
-            '<button class="btn ghost wide" data-sync="ouvrir">Choisir le fichier et synchroniser</button>') + champFichier;
         } else {
-          zone.innerHTML = `<button class="btn or wide" data-sync="ouvrir">${(ICO.sync && ICO.sync(16)) || ''} Synchroniser : choisir le fichier commun</button>
-            <p class="small" style="margin:6px 0 0">La synchronisation se lance dès que le fichier est choisi ; il reste ensuite à l'enregistrer.</p>
-            <button class="btn wide" style="margin-top:8px" data-sync="enregistrer" disabled>Enregistrer le fichier commun</button>
-            <p class="small">Le fichier n'est plus dans le dossier ? <a href="#" data-sync="creer">Le recréer depuis cet appareil</a>.</p>${champFichier}`;
+          /* Téléphone (et tout appareil sans accès direct) : deux gestes séparés, toujours
+             visibles. Recevoir : choisir le fichier commun, l'appareil se met à jour.
+             Envoyer : le contenu de l'appareil part vers le dossier partagé. */
+          const android = estAndroid();
+          zone.innerHTML = `${recu ? `<div class="sync-pret">${(ICO.check && ICO.check(18)) || '✓'} <span><strong>Cet appareil est à jour.</strong>
+              Pour que l'autre le soit aussi, envoyez maintenant vos données (bouton du bas).</span></div>` : ''}
+            <div class="sync-premiere">
+              <div class="sync-choix">
+                <strong>⬇ Mettre à jour cet appareil</strong>
+                <small>Choisissez « ${NOM_SYNCHRO} » dans le dossier partagé : ce qui a été fait sur l'autre appareil arrive ici, sans doublon.</small>
+                <button class="btn or wide" data-sync="ouvrir">Choisir le fichier et mettre à jour</button>
+              </div>
+              <div class="sync-choix">
+                <strong>⬆ Envoyer vers l'autre appareil</strong>
+                <small>${android ? 'Le fichier de ce téléphone part vers OneDrive (ou Drive) : rangez-le dans le dossier partagé. Sur le PC, « Synchroniser maintenant » le réunit avec le sien.'
+                  : 'Enregistrez le fichier commun dans le dossier partagé, à la place de l\'ancien (iPhone : Enregistrer dans Fichiers → même dossier → Remplacer).'}</small>
+                ${android ? `<button class="btn or wide sync-envoyer" data-sync="envoyer">${(ICO.share && ICO.share(16)) || ''} Envoyer vers OneDrive…</button>
+                  <button class="btn ghost wide sync-enregistrer" data-sync="enregistrer">Enregistrer sur le téléphone</button>`
+                  : `<button class="btn or wide sync-enregistrer" data-sync="enregistrer">Enregistrer le fichier commun</button>`}
+              </div>
+            </div>${champFichier}`;
         }
       };
       await rendreActions();
@@ -16874,21 +16921,57 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
             'touchez « Enregistrer le fichier commun » et remplacez l\'ancien.']));
         } else if (fait) { afficher(fait.resume.concat(['Fichier commun à jour.'])); toast('Synchronisation terminée', 3000); }
       };
+      /* PC, dossier partagé : tous les fichiers de synchro du dossier (celui du PC, ceux
+         envoyés par le téléphone, les doublons « (1) » de OneDrive) sont fusionnés, puis il
+         ne reste qu'un seul fichier commun. */
+      const synchroDossier = async (d) => {
+        let refus = false;
+        const fait = await occupe('Synchronisation…', async () => {
+          let permis = false;
+          try { permis = await FichierSynchro.autoriser(d); } catch (e) { permis = false; }
+          if (!permis) { refus = true; return null; }
+          const noms = [];
+          for await (const [nom, e] of d.entries()) { if (e.kind === 'file' && FICHIERS_SYNCHRO.test(nom)) noms.push(nom); }
+          let r = null, lus = 0;
+          const illisibles = [];
+          for (const nom of noms) {
+            try {
+              const texte = (await (await (await d.getFileHandle(nom)).getFile()).text()).replace(/^\uFEFF/, '');
+              if (!texte.trim()) continue;
+              r = await synchroniserAvec(texte, opts()); lus++;
+            } catch (e) { illisibles.push(nom); }
+          }
+          if (!r) r = await synchroniserAvec('', opts());
+          const w = await (await d.getFileHandle(NOM_SYNCHRO, { create: true })).createWritable();
+          await w.write(r.blob); await w.close();
+          let retires = 0;
+          for (const nom of noms) {
+            if (nom.toLowerCase() === NOM_SYNCHRO || illisibles.indexOf(nom) >= 0) continue;
+            try { await d.removeEntry(nom); retires++; } catch (e) { /* fichier gardé */ }
+          }
+          r.resume = (lus > 1 ? [lus + ' fichiers de synchro réunis en un seul.'] : []).concat(r.resume)
+            .concat(illisibles.length ? ['Fichier(s) illisible(s), laissé(s) en place : ' + illisibles.join(', ')] : [])
+            .concat(['Fichier commun à jour : ' + NOM_SYNCHRO + (retires ? ' (' + retires + ' fichier(s) du téléphone rangé(s))' : '') + '.']);
+          return r;
+        });
+        if (refus) { await FichierSynchro.oublier(); await rendreActions(); afficher(['Accès au dossier refusé : choisissez-le de nouveau et autorisez la modification.'], true); }
+        else if (fait) { afficher(fait.resume); toast('Synchronisation terminée', 3000); }
+      };
       panneau.addEventListener('change', async (ev) => {
         if (ev.target.id !== 'syncFichier' || !ev.target.files[0]) return;
-        const fic = ev.target.files[0];
-        ev.target.value = '';
+        const champ = ev.target, fic = champ.files[0];
         const fait = await occupe('Synchronisation…', async () => {
-          const texte = await lireFichierSynchro(fic);
+          const texte = await lireFichierSynchro(fic);       // lu AVANT de vider le champ (fichiers OneDrive / Drive)
           if (!texte.trim() && fic.size > 0) throw new Error('Le fichier « ' + fic.name + ' » a été lu vide : il n\'est pas encore téléchargé sur ce téléphone.');
           return synchroniserAvec(texte, opts());
         });
+        try { champ.value = ''; } catch (e) { /* champ déjà remplacé */ }
         if (!fait) return;
-        fichierPret = fait.blob;
+        fichierPret = fait.blob; recu = true;
         await rendreActions();
         afficher(fait.resume);
-        toast('Synchronisation faite — enregistrez maintenant le fichier commun', 4000);
-        const be = $('.sync-enregistrer', panneau);
+        toast(estAndroid() ? 'Téléphone à jour — envoyez maintenant le fichier vers OneDrive' : 'Synchronisation faite — enregistrez maintenant le fichier commun', 4000);
+        const be = $('.sync-envoyer', panneau) || $('.sync-enregistrer', panneau);
         if (be) be.scrollIntoView({ block: 'center', behavior: 'smooth' });
       });
       panneau.addEventListener('click', async (ev) => {
@@ -16898,14 +16981,33 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
         const a = b.dataset.sync;
         if (a === 'ouvrir') { $('#syncFichier', panneau).click(); return; }
         if (a === 'enregistrer') {
-          if (!fichierPret) return;
-          if (await enregistrerFichierSynchro(fichierPret)) {
+          if (await enregistrerFichierSynchro(await aEnvoyer())) {
             toast('Fichier commun enregistré', 3000);
             afficher(['Fichier commun enregistré. Sur l\'autre appareil : Menu → Synchroniser PC ⇄ téléphone → ouvrir ce fichier.']);
           }
           return;
         }
-        if (a === 'maintenant') { const h = await FichierSynchro.lire(); if (h) await synchroDirecte(h, false); return; }
+        if (a === 'envoyer') {
+          const mode = await envoyerFichierSynchro(await aEnvoyer());
+          if (mode === 'partage') afficher(['Fichier envoyé. Dans OneDrive, rangez-le dans le dossier partagé ; puis sur le PC : Synchroniser maintenant.']);
+          else if (mode === 'telecharge') afficher(['Le menu Partager n\'est pas disponible : le fichier « ' + NOM_SYNCHRO_ENVOI + ' » est dans Téléchargements. ' +
+            'Ouvrez l\'application OneDrive → dossier partagé → + → Importer, et choisissez-le.']);
+          return;
+        }
+        if (a === 'dossier') {
+          let d;
+          try { d = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; }
+          await FichierSynchro.retenir(d);
+          await rendreActions();
+          await synchroDossier(d);
+          return;
+        }
+        if (a === 'maintenant') {
+          const h = await FichierSynchro.lire();
+          if (h && h.kind === 'directory') await synchroDossier(h);
+          else if (h) await synchroDirecte(h, false);
+          return;
+        }
         if (a === 'choisir') {
           let h;
           try { [h] = await window.showOpenFilePicker({ types: TYPES_FICHIER_SYNCHRO, multiple: false }); } catch (e) { return; }
@@ -16921,14 +17023,6 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
             await FichierSynchro.retenir(h);
             await rendreActions();
             await synchroDirecte(h, true);
-          } else {
-            const fait = await occupe('Préparation du fichier…', async () => synchroniserAvec('', opts()));
-            if (!fait) return;
-            fichierPret = fait.blob;
-            await rendreActions();
-            resultat.hidden = true;
-            const bouton = $('.sync-enregistrer', panneau);
-            if (bouton) bouton.scrollIntoView({ block: 'center', behavior: 'smooth' });
           }
         }
       });
@@ -20356,5 +20450,5 @@ window.LOGO_BFR_TOPBAR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAAw
   };
 })();
 </script>
-<script>window.SAV_VERSION="f1d774dbef";window.SAV_DATE="17/12/2026";</script></body>
+<script>window.SAV_VERSION="f39be890c4";window.SAV_DATE="17/12/2026";</script></body>
 </html>
