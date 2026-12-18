@@ -2924,3 +2924,15 @@ body.mode-rsav .actionbar #btnAjouterPiece { flex: 1 1 100%; }
 .cor-ok { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-weight: 600; }
 .cor-etat { margin-top: 10px; font-size: 12.5px; color: var(--bfr-text-muted); }
 .btnrow-texte .btn { flex: 1 1 30%; min-width: 0; }
+
+/* Case d'accord du client oubliée à la signature */
+.agreement.a-cocher { outline: 2px solid #dc2626; outline-offset: 4px; border-radius: 8px; background: #fef2f2; }
+
+/* Cartes d'évènement sur écran étroit (moins de 400 px) : le domaine sur une ligne, la
+   priorité et l'heure sur la suivante. Avant, l'heure était coupée par le bord de la carte. */
+@media (max-width: 400px) {
+  .ev-tete { flex-wrap: wrap; row-gap: 3px; }
+  .ev-tete .ev-dom { flex: 1 1 100%; min-width: 0; }
+  .ev-tete .ev-cat { margin-left: 0; text-align: left; }
+  .ev-tete .ev-heure { margin-left: auto; white-space: nowrap; flex: 0 0 auto; }
+}

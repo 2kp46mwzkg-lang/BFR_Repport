@@ -271,6 +271,14 @@
       en: 'Findings — Low priority', de: 'Feststellungen — Niedrige Priorität', nl: 'Bevindingen — Lage prioriteit',
       es: 'Hallazgos — Prioridad baja', it: 'Rilievi — Priorità bassa', pt: 'Constatações — Prioridade baixa'
     },
+    'Autres points relevés': {
+      en: 'Other findings', de: 'Weitere festgestellte Punkte', nl: 'Overige vastgestelde punten',
+      es: 'Otros puntos observados', it: 'Altri punti rilevati', pt: 'Outros pontos observados'
+    },
+    'Constats — Autres points': {
+      en: 'Findings — Other points', de: 'Feststellungen — Weitere Punkte', nl: 'Bevindingen — Overige punten',
+      es: 'Hallazgos — Otros puntos', it: 'Rilievi — Altri punti', pt: 'Constatações — Outros pontos'
+    },
     'Constats — Informations complémentaires': {
       en: 'Findings — Additional information', de: 'Feststellungen — Zusätzliche Informationen', nl: 'Bevindingen — Aanvullende informatie',
       es: 'Hallazgos — Información adicional', it: 'Rilievi — Informazioni aggiuntive', pt: 'Constatações — Informações complementares'
@@ -469,6 +477,19 @@
       it: 'Il cliente dichiara di aver preso visione del presente rapporto e accetta le constatazioni e i lavori descritti.',
       pt: 'O cliente reconhece ter tomado conhecimento do presente relatório e aceita os factos e os trabalhos descritos.'
     },
+
+    /* Fonctions proposées par l'application (une fonction saisie à la main reste telle quelle) */
+    'Technicien SAV': {
+      en: 'Field Service Technician', de: 'Servicetechniker', nl: 'Servicetechnicus',
+      es: 'Técnico de Servicio', it: 'Tecnico di assistenza', pt: 'Técnico de assistência'
+    },
+    'Responsable SAV': {
+      en: 'Service Manager', de: 'Kundendienstleiter', nl: 'Servicemanager',
+      es: 'Responsable de Servicio', it: 'Responsabile assistenza', pt: 'Responsável de assistência'
+    },
+    /* « du 14/12/2026 au 16/12/2026 », pied de page du Word */
+    'au': { en: 'to', de: 'bis', nl: 'tot', es: 'al', it: 'al', pt: 'a' },
+    'Page': { en: 'Page', de: 'Seite', nl: 'Pagina', es: 'Página', it: 'Pagina', pt: 'Página' },
 
     /* Divers */
     'en cours': { en: 'in progress', de: 'läuft noch', nl: 'loopt nog', es: 'en curso', it: 'in corso', pt: 'em curso' },
@@ -784,6 +805,22 @@
   function cle(txt) {
     return normaliser(txt).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
+  /* Deux libellés composés restaient à moitié en français : « N° de série : X » devenait
+     « No. de série : X » (la règle « N° … » passait avant) et « Édité le … à … » gardait « à ».
+     Leurs règles sont placées en tête, avec la préposition de la règle « Date : … à … ». */
+  Object.keys(REGLES).forEach(function (code) {
+    const serie = DICO['N° de série'] && DICO['N° de série'][code];
+    const tete = [];
+    if (serie) tete.push([/^N° de série : (.*)$/, serie + ': $1']);
+    let prep = '', edite = '';
+    REGLES[code].forEach(function (r) {
+      const src = String(r[0]);
+      if (src.indexOf('Date : (.*) à (.*)') >= 0) { const m = /\$1 (.+) \$2/.exec(r[1]); if (m) prep = m[1]; }
+      if (src.indexOf('Édité le (.*)') >= 0) edite = r[1];
+    });
+    if (prep && edite) tete.push([/^Édité le (.*) à (.*)$/, edite.replace('$1', '$1 ' + prep + ' $2')]);
+    REGLES[code] = tete.concat(REGLES[code]);
+  });
   /* Index du dictionnaire : clé normalisée -> entrée d'origine. */
   const INDEX = {};
   Object.keys(DICO).forEach(function (fr) { INDEX[cle(fr)] = fr; });

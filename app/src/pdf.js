@@ -49,8 +49,25 @@
     '\u017E': 0x9E, '\u0178': 0x9F
   };
 
+  /* Symboles de mesure absents de l'encodage du PDF : remplacés par un équivalent lisible.
+     Avant, ils étaient supprimés : « jeu ≤ 0,05 mm » s'imprimait « jeu 0,05 mm » et
+     « −5 °C » devenait « 5 °C ». L'aperçu affiche le même texte que le PDF. */
+  const EQUIVALENTS = {
+    '\u2264': '<=', '\u2265': '>=', '\u2260': '<>', '\u2248': '~', '\u2243': '~', '\u2245': '~',
+    '\u2192': '->', '\u2190': '<-', '\u2194': '<->', '\u21D2': '=>', '\u21D4': '<=>',
+    '\u2212': '-', '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2015': '\u2014',
+    '\u03A9': 'ohm', '\u2126': 'ohm', '\u03BC': '\u00B5', '\u0394': 'delta ', '\u2206': 'delta ', '\u03C0': 'pi',
+    '\u2300': '\u00D8', '\u2205': '\u00D8', '\u221E': 'infini', '\u221A': 'racine de ',
+    '\u2032': "'", '\u2033': '"', '\u2103': '\u00B0C', '\u2109': '\u00B0F',
+    '\u202F': ' ', '\u2009': ' ', '\u200A': ' ', '\u2007': ' ', '\u2002': ' ', '\u2003': ' ', '\u200B': '', '\uFEFF': ''
+  };
+  const MOTIF_EQUIVALENTS = new RegExp('[' + Object.keys(EQUIVALENTS).join('') + ']', 'g');
+  function imprimable(str) {
+    return String(str == null ? '' : str).normalize('NFC').replace(MOTIF_EQUIVALENTS, function (ch) { return EQUIVALENTS[ch]; });
+  }
+
   function toBytes(str) {
-    str = String(str == null ? '' : str).normalize('NFC');
+    str = imprimable(str);
     const out = [];
     for (const ch of str) {
       const c = ch.codePointAt(0);
@@ -100,7 +117,7 @@
   }
 
   function measure(str, size, bold) {
-    str = String(str == null ? '' : str).normalize('NFC');
+    str = imprimable(str);
     let total = 0;
     for (const ch of str) {
       const base = ACCENT_BASE[ch] || SUBST_BASE[ch] || ch;
@@ -514,10 +531,10 @@
               ctx.save();
               ctx.translate(o.x * E, o.y * E);
               ctx.scale(facteur, facteur);
-              ctx.fillText(o.s, 0, 0);
+              ctx.fillText(imprimable(o.s), 0, 0);
               ctx.restore();
             } else {
-              ctx.fillText(o.s, o.x * E, o.y * E);
+              ctx.fillText(imprimable(o.s), o.x * E, o.y * E);
             }
           } else if (o.t === 'img' && o.img) {
             ctx.drawImage(o.img, o.x * E, o.y * E, o.w * E, o.h * E);
@@ -560,6 +577,7 @@
     rendrePages: rendrePages,
     octetsVersDataUrl: octetsVersDataUrl,
     measure: measure,
+    imprimable: imprimable,
     trunc: trunc,
     wrap: wrap,
     dataUrlToBytes: dataUrlToBytes,

@@ -6,16 +6,19 @@
      disponibles, hors connexion.
 
    • Les textes SAISIS par le technicien (objet, actions, observations,
-     synthèse) sont traduits localement sur l'appareil :
-       - Moteur A : API « Translator » de Chrome (si supportée par l'appareil)
-       - Moteur B : Moteur embarqué WebAssembly (Bergamot / Marian NMT)
-         tournant dans un Web Worker avec stockage persistant IndexedDB
-         et pipeline séquentiel Low-Memory pour smartphone Android.
-       - Protection des termes industriels via le glossaire technique BFR.
+     synthèse) sont traduits, selon l'appareil :
+       - par le traducteur intégré de Chrome (API « Translator ») quand
+         l'appareil l'a : la langue se télécharge une fois, puis tout se fait
+         dans l'appareil, même hors connexion ;
+       - sinon par un service en ligne (MyMemory), SEULEMENT si le réglage
+         « Traduction en ligne » est activé : les textes saisis lui sont alors
+         envoyés (client, contact, lieu, machine et n° de série masqués) ;
+       - sinon ils restent en français, et l'application le dit.
+     Le moteur embarqué (bergamot-engine.js) ne sert que si son modèle est déjà
+     dans l'appareil : l'application ne le télécharge pas.
 
-     Si le traducteur n'est pas disponible ou la langue non préparée hors
-     connexion, l'application informe clairement le technicien et laisse le
-     choix : envoyer le rapport français seul, ou avec les libellés traduits.
+     Le résultat dit toujours combien de textes ont RÉELLEMENT été traduits
+     (avant : « version bilingue prête » même quand le service n'avait rien rendu).
    ========================================================================= */
 (function (global) {
   'use strict';
@@ -42,9 +45,49 @@
     return null;
   }
 
-  /* Traduction en ligne de haute fidélité avec protection du Glossaire BFR */
+  /* ---------- Service en ligne (MyMemory) ----------
+     Une requête par morceau de 450 caractères au plus (le service refuse au-delà de
+     500 octets). Renvoie { texte, ok, motif } : ok seulement si CHAQUE morceau a reçu une
+     vraie traduction (réponse 200, pas un message d'erreur ou de quota du service). */
+  const LIMITE_MORCEAU = 450;
+  function morceaux(ligne) {
+    if (ligne.length <= LIMITE_MORCEAU) return [ligne];
+    const out = [];
+    let reste = ligne;
+    while (reste.length > LIMITE_MORCEAU) {
+      const zone = reste.slice(0, LIMITE_MORCEAU);
+      let k = Math.max(zone.lastIndexOf('. '), zone.lastIndexOf('; '), zone.lastIndexOf(' : '));
+      if (k < 120) k = zone.lastIndexOf(', ');
+      if (k < 120) k = zone.lastIndexOf(' ');
+      if (k < 1) k = LIMITE_MORCEAU - 1;
+      out.push(reste.slice(0, k + 1));
+      reste = reste.slice(k + 1);
+    }
+    if (reste) out.push(reste);
+    return out;
+  }
+  async function demanderEnLigne(texte, codeCible) {
+    const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(texte) + '&langpair=' + SRC + '|' + encodeURIComponent(codeCible);
+    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+    try {
+      const rep = await fetch(url, { mode: 'cors', signal: controller ? controller.signal : undefined });
+      if (rep.status === 429) return { ok: false, motif: 'quota' };
+      if (!rep.ok) return { ok: false, motif: 'service' };
+      const json = await rep.json();
+      const t = json && json.responseData && json.responseData.translatedText;
+      const statut = json ? String(json.responseStatus) : '';
+      if (statut === '429' || /^MYMEMORY WARNING|USED ALL AVAILABLE FREE TRANSLATIONS/i.test(String(t || ''))) return { ok: false, motif: 'quota' };
+      if (statut !== '200' || !t || /^(QUERY LENGTH LIMIT|INVALID |PLEASE SELECT|NO QUERY SPECIFIED)/i.test(String(t))) return { ok: false, motif: 'service' };
+      return { ok: true, texte: String(t) };
+    } catch (e) {
+      return { ok: false, motif: 'reseau' };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
   async function traduireTexteEnLigne(texte, codeCible, entites) {
-    if (!texte || typeof texte !== 'string' || !texte.trim()) return texte;
+    if (!texte || typeof texte !== 'string' || !texte.trim()) return { texte: texte, ok: true };
     const brut = texte.trim();
     const G = typeof global.GlossaireBFR !== 'undefined' ? global.GlossaireBFR : null;
 
@@ -55,27 +98,16 @@
 
     const lignes = proteges.texte.split('\n');
     const tradLignes = [];
-
     for (let i = 0; i < lignes.length; i++) {
       const ligne = lignes[i];
       if (!ligne.trim()) { tradLignes.push(ligne); continue; }
-
-      try {
-        const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(ligne) + '&langpair=' + SRC + '|' + encodeURIComponent(codeCible);
-        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-        const timer = controller ? setTimeout(function () { controller.abort(); }, 2000) : null;
-        const rep = await fetch(url, { mode: 'cors', signal: controller ? controller.signal : undefined });
-        if (timer) clearTimeout(timer);
-        if (!rep.ok) throw new Error('HTTP ' + rep.status);
-        const json = await rep.json();
-        if (json && json.responseData && json.responseData.translatedText) {
-          tradLignes.push(json.responseData.translatedText);
-        } else {
-          tradLignes.push(ligne);
-        }
-      } catch (e) {
-        tradLignes.push(ligne);
+      const parts = morceaux(ligne), sorties = [];
+      for (let k = 0; k < parts.length; k++) {
+        const r = await demanderEnLigne(parts[k], codeCible);
+        if (!r.ok) return { texte: texte, ok: false, motif: r.motif };     // texte laissé en français, en entier
+        sorties.push(r.texte);
       }
+      tradLignes.push(sorties.join(' ').replace(/ {2,}/g, ' '));
     }
 
     let resultat = tradLignes.join('\n');
@@ -85,26 +117,44 @@
     if (G && G.affiner) {
       resultat = G.affiner(resultat, codeCible);
     }
-    return resultat;
+    return { texte: resultat, ok: true };
+  }
+  /* Noms à ne pas envoyer au service en ligne : ils sont masqués avant l'envoi. */
+  function entitesDe(i) {
+    const entites = [];
+    if (i.client) ['nom', 'contact', 'lieu'].forEach(function (k) { if (i.client[k]) entites.push(i.client[k]); });
+    if (i.machine) ['designation', 'serie'].forEach(function (k) { if (i.machine[k]) entites.push(i.machine[k]); });
+    (i.machines || []).forEach(function (m) {
+      if (m.designation) entites.push(m.designation);
+      if (m.serie) entites.push(m.serie);
+    });
+    return entites;
   }
 
   const Traduction = {
+    /* Réglage « Traduction en ligne » (désactivé par défaut) : posé par l'application. */
+    enLigne: false,
+    configurer: function (o) { this.enLigne = !!(o && o.enLigne); return this; },
+
     /* ---------- Type de moteur actif ----------------------------------- */
+    /* 'chrome' : traducteur intégré de l'appareil ; 'enligne' : service extérieur
+       (réglage activé) ; null : les commentaires ne peuvent pas être traduits. */
     moteur: function () {
       if (api()) return 'chrome';
-      if (bergamot()) return 'bergamot';
+      if (this.enLigne) return 'enligne';
       return null;
     },
+    /* L'appareil a-t-il son propre traducteur (aucun texte n'en sort) ? */
+    integre: function () { return !!api(); },
 
     /* ---------- Disponibilité ------------------------------------------- */
-    /* L'appareil sait-il traduire ? (API système ou moteur WASM disponible) */
     utilisable: function () {
-      return !!api() || !!bergamot();
+      return !!this.moteur();
     },
 
     explication: function () {
       if (!this.utilisable()) {
-        return "Ce téléphone ne propose pas la traduction automatique : les libellés du rapport seront traduits, les commentaires resteront en français.";
+        return "Sur cet appareil, les commentaires ne sont pas traduits automatiquement : les libellés du rapport seront traduits, les commentaires resteront en français.";
       }
       return '';
     },
@@ -119,13 +169,6 @@
           : a.obj.canTranslate({ sourceLanguage: SRC, targetLanguage: code });
         return Promise.resolve(p).then(function (r) {
           return r === 'readily' ? 'available' : (r === 'after-download' ? 'downloadable' : (r === 'no' ? 'unavailable' : r));
-        }).catch(function () { return 'unavailable'; });
-      }
-
-      const b = bergamot();
-      if (b) {
-        return b.hasModel(code).then(function (has) {
-          return has ? 'available' : 'downloadable';
         }).catch(function () { return 'unavailable'; });
       }
 
@@ -162,24 +205,11 @@
         }
       }
 
-      const b = bergamot();
-      if (b) {
-        this._code = code;
-        try {
-          const hasLocal = await b.hasModel(code);
-          if (hasLocal) {
-            return { ok: true, source: 'cache_local' };
-          }
-        } catch (_) {}
-        // Si le modèle n'est pas déjà présent en local dans IndexedDB,
-        // on bascule directement en mode rapide en ligne avec le glossaire BFR
-        // sans tenter de gros téléchargement bloquant pendant la soumission.
-        this._modeEnLigne = true;
-        if (surEtat) surEtat({ etape: 'pret', pct: 100, detail: 'Traduction prête' });
-        return { ok: true, source: 'en_ligne' };
-      }
-
-      return { ok: false, motif: 'indisponible' };
+      /* Pas de traducteur dans l'appareil : rien à télécharger. Avant, cette fonction
+         répondait « prêt » sans rien préparer, et l'écran annonçait une traduction
+         « même sans réseau ». */
+      if (this.enLigne) return { ok: true, source: 'en_ligne' };
+      return { ok: false, motif: 'enligne_desactive' };
     },
 
     fermer: function () {
@@ -214,7 +244,8 @@
           try {
             t = await this._moteur.translate(l);
           } catch (e) {
-            t = l;
+            // une ligne refusée par le traducteur : le texte entier est compté « non traduit »
+            throw new Error('modele');
           }
           this._cache[cleLigne] = t;
           sorties.push(t);
@@ -224,29 +255,14 @@
         return resultat;
       }
 
-      const b = bergamot();
-      if (this._modeEnLigne || (!api() && b)) {
+      if (this.enLigne) {
         this._cache = this._cache || {};
         const cleTexte = code + '\u0000' + brut;
         if (this._cache[cleTexte]) return this._cache[cleTexte];
-
-        if (b && !this._modeEnLigne && (await b.hasModel(code))) {
-          try {
-            const tab = await b.traduireTextes([brut], code, surEtat);
-            if (tab && tab[0]) {
-              this._cache[cleTexte] = tab[0];
-              return tab[0];
-            }
-          } catch (_) {}
-        }
-
-        try {
-          const resTrad = await traduireTexteEnLigne(brut, code, entites);
-          this._cache[cleTexte] = resTrad;
-          return resTrad;
-        } catch (_) {
-          return brut;
-        }
+        const r = await traduireTexteEnLigne(brut, code, entites);
+        if (!r.ok) throw new Error(r.motif || 'service');
+        this._cache[cleTexte] = r.texte;
+        return r.texte;
       }
 
       throw new Error('indisponible');
@@ -333,61 +349,57 @@
       const copieTaches = this.champs(copie);
       const total = copieTaches.length;
 
-      // Cas 1 : Moteur WASM Bergamot ou Traduction en ligne
-      const b = bergamot();
-      if (!api() && b) {
-        const prep = await this.pret(code, surEtat);
-        if (!prep.ok) return { ok: false, motif: prep.motif || 'modele', detail: prep.detail };
-
-        const entites = [];
-        if (i.client) {
-          if (i.client.nom) entites.push(i.client.nom);
-          if (i.client.contact) entites.push(i.client.contact);
-          if (i.client.lieu) entites.push(i.client.lieu);
-        }
-        if (i.machine) {
-          if (i.machine.designation) entites.push(i.machine.designation);
-          if (i.machine.serie) entites.push(i.machine.serie);
-        }
-        (i.machines || []).forEach(function (m) {
-          if (m.designation) entites.push(m.designation);
-          if (m.serie) entites.push(m.serie);
-        });
-
+      // Cas 1 : pas de traducteur dans l'appareil
+      if (!api()) {
         if (surEtat) surEtat({ etape: 'traduction', fait: 0, total: total, pct: 0 });
-
-        // Si modèle local prêt dans Bergamot, tenter en local
-        if (!this._modeEnLigne && (await b.hasModel(code))) {
+        /* Modèle embarqué déjà présent dans l'appareil (l'application ne le télécharge
+           pas) : traduction locale, rien ne sort. */
+        const b = bergamot();
+        let local = false;
+        try { local = !!(b && await b.hasModel(code)); } catch (_) { local = false; }
+        if (local) {
           try {
             const textes = copieTaches.map(function (t) { return t.texte; });
             const traduits = await b.traduireTextes(textes, code, surEtat);
+            let nbLocal = 0;
             for (let k = 0; k < copieTaches.length; k++) {
-              copieTaches[k].obj[copieTaches[k].champ] = traduits[k] || copieTaches[k].texte;
+              if (traduits[k]) { copieTaches[k].obj[copieTaches[k].champ] = traduits[k]; nbLocal++; }
             }
             if (surEtat) surEtat({ etape: 'traduction', fait: total, total: total, pct: 100 });
-            return { ok: true, rapport: copie, nb: total, total: total, erreurs: 0 };
+            return { ok: true, rapport: copie, nb: nbLocal, total: total, erreurs: total - nbLocal, moteur: 'embarque' };
           } catch (err) {
-            console.warn('Repli traduction en ligne suite erreur WASM:', err);
+            console.warn('Traduction embarquée impossible :', err);
           }
         }
+        // service en ligne : seulement si le réglage l'autorise
+        if (!this.enLigne) return { ok: false, motif: 'enligne_desactive', taches: total };
 
-        // Sinon, traduction rapide avec Glossaire BFR (parallélisée avec délai strict de 3s)
-        const promesses = copieTaches.map(async function (tache) {
-          try {
-            const trad = await traduireTexteEnLigne(tache.texte, code, entites);
-            tache.obj[tache.champ] = trad || tache.texte;
-          } catch (_) {
-            tache.obj[tache.champ] = tache.texte;
+        const entites = entitesDe(i);
+        this._cache = this._cache || {};
+        const cache = this._cache;
+        let fait = 0, nb = 0, motif = '', arret = false;
+        const limite = Date.now() + 45000;            // au-delà, le reste est laissé en français et compté
+        /* Quatre textes à la fois : chacun est traduit en entier ou laissé en français. */
+        let suivant = 0;
+        const ouvrier = async function () {
+          while (suivant < copieTaches.length) {
+            const tache = copieTaches[suivant++];
+            if (arret || Date.now() > limite) { if (!motif) motif = 'delai'; fait++; continue; }
+            const cle = code + '\u0000' + tache.texte;
+            let r = cache[cle] ? { ok: true, texte: cache[cle] } : await traduireTexteEnLigne(tache.texte, code, entites);
+            if (r.ok) { tache.obj[tache.champ] = r.texte; cache[cle] = r.texte; nb++; }
+            else { motif = motif === 'quota' ? motif : (r.motif || 'service'); if (r.motif === 'quota') arret = true; }
+            fait++;
+            if (surEtat) surEtat({ etape: 'traduction', etiquette: tache.etiquette, fait: fait, total: total, pct: total ? Math.round(fait / total * 100) : 100 });
           }
-        });
-        const timeoutTotal = new Promise(function (resolve) { setTimeout(resolve, 3000); });
-        await Promise.race([Promise.all(promesses), timeoutTotal]);
+        };
+        await Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]);
         if (surEtat) surEtat({ etape: 'traduction', fait: total, total: total, pct: 100 });
-        return { ok: true, rapport: copie, nb: total, total: total, erreurs: 0 };
+        return { ok: true, rapport: copie, nb: nb, total: total, erreurs: total - nb, moteur: 'enligne', motifErreur: nb < total ? (motif || 'service') : '' };
       }
 
-      // Cas 2 : API Chrome / Test simulé JSDOM
-      let fait = 0, erreurs = 0;
+      // Cas 2 : traducteur intégré de l'appareil (Chrome)
+      let fait = 0, erreurs = 0, motifErreur = '';
       if (surEtat) surEtat({ etape: 'traduction', fait: 0, total: total, pct: 0 });
       for (let k = 0; k < copieTaches.length; k++) {
         const t = copieTaches[k];
@@ -396,11 +408,12 @@
           t.obj[t.champ] = await this.texte(t.texte, code, surEtat);
         } catch (e) {
           erreurs++;
+          motifErreur = (e && e.message) || 'modele';
         }
         fait++;
       }
       if (surEtat) surEtat({ etape: 'traduction', fait: total, total: total, pct: 100 });
-      return { ok: true, rapport: copie, nb: total - erreurs, total: total, erreurs: erreurs };
+      return { ok: true, rapport: copie, nb: total - erreurs, total: total, erreurs: erreurs, moteur: 'chrome', motifErreur: erreurs ? motifErreur : '' };
     }
   };
 

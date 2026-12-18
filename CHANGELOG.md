@@ -1,3 +1,112 @@
+# Corrections du bilan du 17/12/2026 — les 35 défauts relevés
+
+Chaque correction a son test automatique dans `tests/test_correctifs_bilan.py` (le numéro est
+celui du bilan). À faire sur **les deux** appareils : ☰ → Actualiser, avant de synchroniser.
+
+**Textes et enregistrement**
+- **1. Plus aucune correction automatique.** L'aperçu et la soumission ne touchent plus aux
+  textes (« la ligne était à l'arrêt » devenait « était àée l'arrêt »). Le bouton *Corriger*
+  ne propose que des corrections sûres (accents des termes techniques, apostrophes,
+  majuscules) ; LanguageTool reste en option.
+- **2. Enregistrement.** Les copies du rapport gardées dans la mémoire locale n'ont plus de
+  photos (elles sont dans la base d'images) : elle ne se remplit plus. Au lancement, la
+  version la plus récente fait foi ; si rien ne peut être enregistré, l'application le dit.
+  Mémoire locale pleine au dernier octet : l'application ne s'ouvre plus vide.
+- **5. Signature effacée** (et photo de pièce supprimée) : elles ne reviennent plus au
+  lancement suivant ; le rapport n'est plus « signé ».
+- **7. PDF** : ≤ ≥ ≠ → Ω, le signe moins typographique et les espaces fines sont imprimés
+  (« <= », « >= », « ohm »…) au lieu de disparaître.
+
+**Synchronisation et sauvegarde**
+- **3. Réglages** réunis un par un : une valeur renseignée n'est jamais remplacée par une
+  valeur vide, « Mes informations » ne sont complétées que pour la même personne.
+- **4. Doublons d'une même fiche** : seule une intervention restée telle que reçue est
+  retirée ; une intervention préparée, ou créée exprès en plus, reste. L'appareil dont
+  l'intervention est retirée ouvre celle qui reste.
+- **14. Liste clients** : elle passe enfin sur l'appareil qui n'en a pas.
+- **15. Sauvegarde** : un rapport rétabli par l'import ne redisparaît plus à la synchro ;
+  l'import garde la version la plus récente, l'intervention en cours, et demande avant de
+  reprendre les réglages. L'export contient aussi les fiches et techniciens du responsable SAV,
+  dont le menu propose maintenant « Exporter la sauvegarde » et « Importer une sauvegarde ».
+- **16. Même numéro sur deux appareils** : le rapport le plus récent est renuméroté (annoncé).
+- **26. Fichier commun léger** : il ne transporte une photo que tant que l'autre appareil ne
+  l'a pas (essai : 101 rapports et 781 photos, 0,3 Mo au lieu de 374 Mo ; synchro courante en
+  moins d'une seconde). Les images ne sont plus toutes chargées en mémoire à chaque synchro.
+  Dossier du PC : le résumé dit ce que chaque fichier a apporté.
+
+**Le rapport**
+- **6. Traduction** : sur un appareil sans traducteur intégré, les commentaires ne partent
+  vers le service en ligne que si le réglage *Traduction du rapport* est activé (désactivé
+  par défaut). L'écran d'envoi dit combien de textes ont été traduits ; une version
+  incomplète est annoncée avant d'être créée. « Préparer la langue » n'est proposé que là où
+  il y a quelque chose à préparer.
+- **8. Date** : au premier démarrage du chrono, le rapport, « Fait le » et le numéro
+  automatique passent au jour de l'intervention.
+- **9, 10, 11. Relevé des journées** : totaux exacts (plus de « 6 h 59 » pour trois fois
+  2 h 20, ni de « 23 h 60 »), journées rangées par date, *Ajuster* ne change rien avant
+  « Enregistrer » et la première journée reprend le chrono avec sa pause.
+- **12. Accord du client** : la case doit être cochée pour valider la signature.
+- **13. E-mail** : le texte personnalisé est utilisé tel quel, même avec « Cordialement » ou
+  `{{technicien}}`.
+- **17. « Une page par évènement »** : un évènement long se poursuit sur la page suivante.
+- **18. Catégorie ajoutée dans les réglages** : imprimée aussi en audit et en SAV + audit
+  (partie « Autres points relevés »).
+- **20. Word** : les deux signatures sont dans leurs cases ; « Signature non recueillie » y
+  figure comme dans le PDF.
+- **27. Cadre du technicien** : la ligne de contact tient dans le cadre.
+- **31. Versions traduites** : « Technicien SAV », « Responsable SAV », « au », « Page » (pied
+  du Word), « N° de série : … », « Édité le … à … », « Photos » et « en cours » du Word.
+- **33. « Travaux terminés »** n'est plus mis à « Oui » d'office : la question est posée à
+  « Terminer », rappelée à la soumission.
+
+**La saisie**
+- **19.** Une pièce demandée, un participant ou un point de programme tapés sans « Ajouter »
+  sont ajoutés en quittant l'étape.
+- **21.** Deux personnes au même téléphone ou à la même adresse restent deux personnes.
+- **22. Dictée** : « nous nous sommes », « deux points de graissage », « mise au point »,
+  « 0 virgule 5 » ne sont plus abîmés ; « à la ligne » fonctionne ; un texte déjà terminé
+  par un point n'est plus rogné par la phrase suivante.
+- **23.** Message de fiche collé : lu même avec un « % » dans le texte.
+- **24.** Un rapport sans client mais avec du contenu figure dans « Rapports enregistrés ».
+- **25. Photos complémentaires** : carte et bouton sur l'écran principal (appareil photo ou
+  galerie).
+- **28.** Cartes d'évènement : l'heure n'est plus coupée sur les écrans de moins de 390 px.
+- **29.** « Relire » s'active dès qu'il y a du texte.
+- **30. Temps de route** : le retour estimé suit l'aller tant qu'il n'a pas été saisi ; la
+  mention « retour estimé » disparaît une fois le retour réel confirmé ; « Observations
+  trajet » toujours visible.
+- **34.** « Corriger » pendant la dictée : l'écran montre que la dictée est arrêtée.
+- **35.** Responsable SAV : 200 fiches préparées gardées (80 avant), avec un message au-delà ;
+  la fiche ouverte n'est plus remplacée par une fiche vierge après une synchro.
+
+**Notices**
+- **32.** Aide de la synchronisation, mode d'emploi, README et guide d'installation remis à
+  jour (parcours réels sur PC, Android et iPhone, traduction, correcteur, sauvegarde).
+
+**Points signalés par la relecture du code** (hors des 35 défauts)
+- **Annuaire à la synchro.** Une fiche client ne change de date que si son contenu change :
+  rouverte sans rien modifier sur un appareil, elle ne l'emporte plus sur celle corrigée
+  entre-temps sur l'autre. La fiche « Client & machine » d'un rapport n'écrit dans l'annuaire
+  que les champs modifiés pendant la saisie (un ancien rapport rouvert n'y remet plus ses
+  vieilles coordonnées). Une fiche réinitialisée ne revient plus à la synchro suivante : elle
+  est retirée aussi de l'autre appareil, sauf si elle y a été modifiée depuis ; rétablie par
+  une sauvegarde, elle reste.
+- **Photos manquantes sur un appareil** : reçues du fichier commun, elles sont enregistrées
+  sur l'appareil. Un échec d'écriture des photos (mémoire de l'appareil pleine) est signalé.
+- **Résumé de la synchro** : les rapports retirés de l'appareil par le ménage ne sont plus
+  comptés comme « nouveaux ».
+- **PDF ou Word déjà produit** : il n'est plus resservi après un changement de « Mes
+  informations » ou une nouvelle traduction.
+- **Numéro automatique** : enregistrer « Mes informations » un autre jour ne change plus la
+  date du numéro d'un rapport.
+
+**Premier lancement.** La page ne se recharge plus une seconde après la première ouverture sur
+un appareil neuf : ce qui venait d'être tapé dans « Mes informations » était perdu. Une vraie
+nouvelle version recharge toujours la page. Sur un appareil neuf, ou pour un réglage apporté
+par une mise à jour, ce qui est saisi dans les réglages n'est plus confondu avec la valeur par
+défaut jusqu'à la réouverture de l'application (la synchro pouvait alors le traiter comme
+jamais renseigné).
+
 # Pause sur une journée, demandes du client, synchro PC ⇄ téléphone — 17/12/2026
 
 - **Pause sur une seule journée** : *Ajuster* (après « Terminer ») a maintenant un champ

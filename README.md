@@ -109,6 +109,8 @@ Sous **Soumettre le rapport**, le bouton **« Toutes les photos — dossier .zip
 toutes les photos de l'intervention, rangées en `1-Evenements/`, `2-Pieces/` et
 `3-Photos-complementaires/`, avec des noms parlants et un index `Liste-des-photos.csv`
 (ouvrable dans Excel). Pratique pour archiver l'affaire ou transmettre les photos au bureau.
+Les **photos complémentaires** (vue d'ensemble, plaque de la machine…) s'ajoutent dans la carte
+du même nom, sous les pièces de rechange ; elles sont imprimées à la fin du rapport.
 
 ### Envoi du rapport
 
@@ -137,23 +139,41 @@ Ce qui est traduit :
   phrases du mail) par les **packs de langue embarqués** — donc **toujours disponibles,
   même sans réseau** ;
 - **les textes saisis par le technicien** (objet, travaux, observations des évènements,
-  synthèse, légendes, travaux à prévoir) par le **traducteur du téléphone** (Chrome Android,
-  gratuit). Les **données du terrain ne sont jamais traduites** : nom du client, adresses,
-  contacts, machine, n° de série, dates, heures, signature.
+  synthèse, légendes, travaux à prévoir), selon l'appareil :
+  - **traducteur intégré de Chrome** quand l'appareil l'a (aujourd'hui : Chrome sur
+    ordinateur) : rien ne sort de l'appareil. Le bouton **« Préparer la langue sur cet
+    appareil »** télécharge la langue une fois ; ensuite la traduction marche hors connexion ;
+  - sinon, **service en ligne MyMemory**, seulement si le réglage *Réglages → Traduction du
+    rapport → « Traduire les commentaires par un service en ligne »* est activé (désactivé par
+    défaut). Il faut du réseau ; les textes saisis sont envoyés à ce service, le client, le
+    contact, le lieu, la machine et le n° de série étant masqués avant l'envoi. Gratuit jusqu'à
+    environ 5 000 caractères par jour ;
+  - sinon les commentaires **restent en français** (libellés traduits), et l'application le dit
+    avant de créer la version du client.
 
-La langue est **mémorisée par client** : le rapport suivant chez le même client la repropose.
-Le bouton **« Préparer la langue sur ce téléphone »** (même carte) télécharge la langue une
-bonne fois au bureau ou en Wi-Fi : ensuite la traduction marche **hors connexion**.
+  Les **données du terrain ne sont jamais traduites** : nom du client, adresses, contacts,
+  machine, n° de série, dates, heures, signature.
+
+L'écran d'envoi indique **combien de textes ont réellement été traduits** ; si certains sont
+restés en français (pas de réseau, limite du service atteinte), c'est annoncé avant l'envoi et
+la version est marquée « incomplète ». La langue est **mémorisée par client**.
 
 Avant l'envoi, l'**aperçu** permet de relire les deux versions (boutons *Français* / *Nederlands*,
 *English*…) et de corriger un mot si besoin (on rouvre l'évènement, on corrige, on resoumet).
-Si le téléphone ne sait pas traduire (navigateur ancien), l'application le dit et laisse le
-choix : envoyer le français seul, ou envoyer les libellés traduits avec les commentaires en
-français.
 
-Tout est **enregistré automatiquement** dans le téléphone. Le menu **☰** permet de créer une
-nouvelle fiche, rouvrir une fiche précédente (historique), exporter/importer une sauvegarde
-JSON (à faire régulièrement) et adapter les réglages.
+Tout est **enregistré automatiquement** dans le téléphone : les textes dans la mémoire locale
+du navigateur, les photos et signatures dans sa base d'images. Si l'une des deux est pleine,
+l'autre fait foi au lancement suivant, et l'application prévient quand rien ne peut plus être
+enregistré. Le menu **☰** permet de créer une nouvelle fiche, rouvrir une fiche précédente
+(historique), exporter/importer une sauvegarde JSON (à faire régulièrement) et adapter les
+réglages.
+
+**Sauvegarde.** L'export contient tous les rapports avec leurs photos, l'annuaire, les
+réglages et, pour un responsable SAV, ses fiches et sa liste de techniciens. À l'import :
+un rapport déjà présent dans une version plus récente est conservé ; l'intervention en cours
+reste ouverte ; les réglages et « Mes informations » ne sont repris qu'après accord (sauf
+appareil neuf) ; un rapport supprimé puis rétabli par l'import revient pour de bon, y compris
+après la synchronisation suivante.
 
 ---
 
@@ -200,33 +220,53 @@ application crée l'intervention pré-remplie. Il indique ensuite pour chaque pi
 ☰ → **Synchroniser PC ⇄ téléphone**. Un **fichier commun** (`synchro-bfr.json`) rangé dans un
 dossier que les deux appareils voient (OneDrive, iCloud Drive, Google Drive…) :
 
-- *Synchroniser* = lire le fichier, **fusionner sans doublon** (pour chaque rapport, fiche SAV,
-  fiche d'annuaire ou technicien, la version la plus récente gagne ; une suppression sur un
-  appareil se répercute sur l'autre ; les photos manquantes d'un côté sont reprises de l'autre),
-  mettre l'appareil à jour, réécrire le fichier. Après une synchro de chaque appareil, PC,
-  téléphone et fichier contiennent exactement la même chose.
-- **PC (Chrome, Edge)** : « Choisir / Créer le fichier commun » une fois, puis *Synchroniser
-  maintenant* : l'application relit et réécrit le fichier elle-même.
-- **Téléphone** : *1. Ouvrir le fichier commun*, puis *2. Enregistrer le fichier commun* au même
-  endroit en remplaçant l'ancien (iPhone : Enregistrer dans Fichiers).
-- Restent propres à chaque appareil : le rôle (technicien / responsable SAV) et l'icône. Une
-  intervention ouverte sur un appareil n'est jamais supprimée par une synchro ; le *ménage*
-  d'un téléphone ne retire les rapports que de ce téléphone (ils restent dans le fichier).
-- La liste clients importée fait partie de la synchro (case à décocher) : ranger le fichier dans
-  un dossier de confiance (OneDrive professionnel).
+- *Synchroniser* = lire le fichier, **fusionner sans doublon**, mettre l'appareil à jour,
+  réécrire le fichier. Pour chaque rapport, fiche SAV, fiche d'annuaire ou technicien, la
+  version la plus récente est gardée ; une suppression sur un appareil se répercute sur l'autre,
+  y compris une fiche d'annuaire réinitialisée. Une fiche d'annuaire ne change de date que si
+  son contenu change : la rouvrir sans rien modifier ne la fait pas passer devant une
+  correction faite sur l'autre appareil.
+- **PC (Chrome, Edge)** : « Choisir le dossier partagé (OneDrive…) et synchroniser » une fois,
+  puis *Synchroniser maintenant*. L'application lit tous les fichiers de synchro du dossier
+  (le sien, ceux envoyés par le téléphone) et n'en laisse qu'un.
+- **Téléphone Android** : « Choisir le fichier et mettre à jour », puis « Envoyer vers
+  OneDrive… » (ou « Enregistrer sur le téléphone ») et ranger le fichier dans le dossier
+  partagé. **iPhone** : « Choisir le fichier et mettre à jour », puis « Enregistrer le fichier
+  commun » au même endroit, à la place de l'ancien.
+- **Réglages** : réunis un par un. Une valeur renseignée n'est jamais remplacée par une valeur
+  vide ; entre deux valeurs différentes, la plus récemment modifiée est gardée ; « Mes
+  informations » d'un appareil ne sont complétées que s'il s'agit de la même personne.
+  Restent propres à chaque appareil : le rôle (technicien / responsable SAV) et l'icône.
+- **Même fiche du SAV ouverte sur les deux appareils** : l'intervention restée telle que reçue
+  disparaît au profit de celle qui a été remplie (l'appareil qui l'affichait ouvre l'autre).
+  Une intervention où quelque chose a été saisi, ou créée exprès en plus d'une autre, n'est
+  jamais retirée.
+- **Même numéro sur deux rapports** (créés le même jour sur deux appareils) : le premier créé
+  garde le sien, l'autre prend le numéro libre suivant, et c'est annoncé. Un numéro saisi à
+  la main ou un rapport déjà signé ne sont pas renumérotés : ils sont signalés.
+- **Photos** : chaque appareil inscrit dans le fichier les rapports qu'il a reçus et les
+  images qui lui manquent ; le fichier ne transporte une image que tant qu'un autre appareil
+  ne l'a pas. Il reste donc léger (quelques centaines de Ko pour une centaine de rapports).
+  Ce n'est **pas une sauvegarde** : utiliser « Exporter la sauvegarde ». Un nouvel appareil
+  reçoit d'abord les rapports, puis leurs photos au tour suivant.
+- Le *ménage* d'un téléphone ne retire les rapports que de ce téléphone (ils restent dans le
+  fichier). La liste clients importée fait partie de la synchro (case à décocher) : ranger le
+  fichier dans un dossier de confiance (OneDrive professionnel).
+- Mettre l'application à jour sur **les deux** appareils avant de synchroniser : une ancienne
+  version garde ses anciennes règles.
 - Pas de Bluetooth : une application web n'y a pas accès sur iPhone, et Windows n'envoie pas
   de fichier à un iPhone par Bluetooth ; le dossier partagé fait le même travail, sans e-mail.
-- Sur téléphone, toujours *Ouvrir* puis *Enregistrer* (l'accès direct au fichier, réservé au
-  PC, est souvent refusé sur téléphone) ; un accès refusé bascule sur ce parcours.
 
 ### Correcteur d'orthographe
 
 Bouton **Corriger** sous les textes (évènements, compte rendu, consignes du SAV) : fautes
-surlignées, correction à accepter ou ignorer, « Tout corriger ». De base, le correcteur de
-l'application (hors connexion : accents des termes techniques, pluriels, participes,
-apostrophes, majuscules). Réglages → *Correcteur* : **LanguageTool** en plus (accords,
-orthographe complète, conjugaison) ; le texte ne lui est envoyé qu'en touchant « Corriger ».
-Noms (client, contacts, machines, techniciens), références et codes ne sont jamais signalés.
+surlignées, correction à accepter ou ignorer, « Tout corriger ». **Aucun texte n'est modifié
+sans que le technicien l'ait demandé** : ni à l'aperçu, ni à la soumission. De base, le
+correcteur de l'application travaille hors connexion et se limite aux corrections sûres :
+accents des termes techniques, apostrophes, majuscules de début de phrase. Réglages →
+*Correcteur* : **LanguageTool** en plus (accords, orthographe complète, conjugaison) ; le texte
+ne lui est envoyé qu'en touchant « Corriger ». Noms (client, contacts, machines, techniciens),
+références et codes ne sont jamais signalés.
 
 ### Destinataires en copie seulement
 
@@ -266,7 +306,7 @@ app/src/pdf.js             moteur de génération PDF (aucune dépendance)
 app/src/report.js          mise en page du rapport + texte des e-mails
 app/src/clients.js         recherche client (3 lettres) + import du fichier de liste
 app/src/langues.js         packs de langue du rapport (6 langues, hors connexion)
-app/src/traduction.js      traduction des commentaires par le traducteur du téléphone
+app/src/traduction.js      traduction des commentaires (traducteur de l'appareil, ou service en ligne si activé)
 app/src/app.js             interface, signature, photos, temps, sauvegarde, envoi
 build.py                   assemble le fichier unique et le site docs/ (icônes incluses)
 .github/workflows/         publication automatique sur GitHub Pages
@@ -298,11 +338,21 @@ version anglaise), technicien jamais collègue de lui-même, synchronisation PC 
 (deux appareils, suppressions, photos, synchro répétée sans effet, accès refusé), destinataires
 en copie seulement et correcteur d'orthographe.
 
+`tests/test_correctifs_bilan.py` (chargé par le précédent) rejoue un par un les défauts du
+bilan du 17/12/2026 : textes jamais corrigés d'office, mémoire locale pleine, signature
+effacée, symboles du PDF, réglages et liste clients à la synchro, doublons d'une même fiche,
+numéros identiques, sauvegarde importée, fichier commun léger, traduction annoncée juste,
+date du rapport, relevé des journées, accord du client, e-mail personnalisé, mise en page
+(évènement long, catégorie ajoutée, signatures du Word), saisie en attente, dictée, trajet,
+écran de 320 px, annuaire à la synchro (fiche corrigée, fiche réinitialisée), premier lancement
+sans rechargement, PDF refait après un changement de « Mes informations », résumé de synchro
+après un ménage.
+
 ```bash
 pip install playwright pypdf
 python -m playwright install --with-deps chromium
 python build.py --sans-liste
-python tests/test_appli.py      # « 19 test(s), 0 échec(s) » attendu
+python tests/test_appli.py      # « 40 test(s), 0 échec(s) » attendu
 ```
 
 La GitHub Action (`.github/workflows/pages.yml`) lance ces tests à chaque envoi sur `main`

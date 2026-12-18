@@ -30,6 +30,15 @@
     }
     return c;
   }
+  /* Deux fiches d'annuaire ont-elles le même contenu (date mise à part, champ vide = champ absent) ? */
+  function canonFiche(v) {
+    if (v === undefined || v === null) return '';
+    if (typeof v !== 'object') return String(v);
+    if (Array.isArray(v)) { const t = v.map(canonFiche); return t.some(Boolean) ? '[' + t.join('|') + ']' : ''; }
+    const cles = Object.keys(v).filter(k => k !== 'maj' && canonFiche(v[k]) !== '').sort();
+    return cles.length ? '{' + cles.map(k => k + '=' + canonFiche(v[k])).join(';') + '}' : '';
+  }
+  function memeFiche(a, b) { return canonFiche(a) === canonFiche(b); }
   function joli(txt) {
     return String(txt == null ? '' : txt).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
   }
@@ -183,6 +192,7 @@
         contacts: contactsMemorises(avant),
         maj: new Date().toISOString()
       };
+      const dejaLa = !!memo[cle];
       if (client.contact !== undefined || contactOrigine) {
         const origine = contactOrigine !== undefined && contactOrigine !== null && contactOrigine !== '' ? contactOrigine : client.contact;
         const k = norm(origine) || norm(client.contact);
@@ -192,11 +202,53 @@
           if (norm(client.contact) && norm(client.contact) !== k) delete apres.contacts[norm(client.contact)];
         }
       }
+      /* Rien n'a changé : la fiche garde sa date. Avant, elle prenait la date du jour à chaque
+         passage, et une fiche simplement relue sur un appareil l'emportait à la synchro sur
+         celle corrigée entre-temps sur l'autre. */
+      if (dejaLa && memeFiche(Object.assign({}, avant, { contacts: contactsMemorises(avant) }), apres)) return true;
       memo[cle] = apres;
       try {
         global.localStorage.setItem(CLE_MEMO, JSON.stringify(memo));
         return true;
       } catch (e) { return false; }
+    },
+    /* Fiche « Client & machine » d'un rapport refermée : seuls les champs modifiés pendant la
+       saisie vont dans l'annuaire (avant = le client tel qu'il était à l'ouverture de la fiche,
+       ou juste après son choix dans la liste). Avant, tout le client du rapport y était recopié :
+       un ancien rapport rouvert remettait ses vieilles coordonnées dans l'annuaire. */
+    retenirSaisie: function (client, avant) {
+      if (!client || !client.nom) return false;
+      avant = avant || {};
+      // nom saisi à la main, ou client que l'annuaire ne connaît pas encore : tout est retenu
+      if (norm(avant.nom) !== norm(client.nom) || !this.connu(client.nom)) return this.retenir(client);
+      const txt = (v) => String(v === undefined || v === null ? '' : v).trim();
+      const change = (ch) => txt(client[ch]) !== txt(avant[ch]);
+      const donnees = { nom: client.nom };
+      let n = 0;
+      ['lieu', 'adresse', 'logo', 'numeroClient', 'langue', 'noteContacts'].forEach(ch => { if (change(ch)) { donnees[ch] = client[ch]; n++; } });
+      const CONTACT = ['contact', 'fonction', 'tel', 'email'];
+      if (CONTACT.some(change)) {
+        n++;
+        // ce contact, déjà connu : ses champs non modifiés gardent ce que l'annuaire en sait
+        const su = (!change('contact') && contactsMemorises(this.memo()[norm(client.nom)])[norm(client.contact)]) || {};
+        CONTACT.forEach(ch => { donnees[ch] = (!change(ch) && su[ch] !== undefined) ? su[ch] : txt(client[ch]); });
+      }
+      return n ? this.retenir(donnees) : true;
+    },
+    /* Le client est-il connu de l'annuaire (liste de référence ou fiche complétée) ? */
+    connu: function (nom) {
+      const k = norm(nom);
+      return !!k && (!!this.memo()[k] || this.base().some(c => norm(c.nom) === k));
+    },
+    /* Clé d'une fiche de l'annuaire (celle des suppressions suivies par la synchro). */
+    cle: function (nom) { return norm(nom); },
+    /* Fiches réinitialisées sur un autre appareil : retirées d'ici aussi. */
+    retirerFiches: function (cles) {
+      const memo = this.memo();
+      let n = 0;
+      (cles || []).forEach(k => { if (memo[k]) { delete memo[k]; n++; } });
+      if (n) { try { global.localStorage.setItem(CLE_MEMO, JSON.stringify(memo)); } catch (e) { return 0; } }
+      return n;
     },
     /* Fiches de l'annuaire venant d'une sauvegarde : ajoutées, ou remplaçant la fiche
        locale si elles sont plus récentes. Renvoie le nombre de fiches reprises. */

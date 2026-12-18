@@ -556,7 +556,8 @@ async def test_dictee(nav, adresse):
     await pg.fill('#evTexte', 'Courroie détendue (flèche 12 mm).')
     await pg.evaluate('() => __dernier().dire([["traces de patinage sur la poulie", true], ["bruit au démarrage", true]])')
     texte = await pg.input_value('#evTexte')
-    verifier(texte == 'Courroie détendue (flèche 12 mm). bruit au démarrage',
+    # (après un point, la suite dictée commence par une majuscule)
+    verifier(texte == 'Courroie détendue (flèche 12 mm). Bruit au démarrage',
              'correction à la main écrasée ou doublon : %r' % texte)
     # arrêt par le bouton : plus de relance
     await pg.click('[data-a="dictee"]')
@@ -1011,8 +1012,11 @@ async def test_formation(nav, adresse):
     r = await t.rapport_stocke()
     f = [e for e in r['evenements'] if e.get('nature') == 'formation'][0]['formation']
     verifier([p['evaluation'] for p in f['participants']] == ['acquis', 'consolider'], 'évaluations : %s' % f['participants'])
-    verifier(all(p['signature'].startswith('data:image/jpeg') and p['signeA'] for p in f['participants']),
-             'signatures d\'émargement non enregistrées')
+    # les signatures sont dans le rapport en mémoire et dans la base d'images ; la copie locale n'en garde que la date
+    sig = await pg.evaluate('''() => APP.rapport.evenements.filter(e => e.nature === 'formation')[0].formation.participants.map(p => String(p.signature || '').slice(0, 15))''')
+    verifier(all(x.startswith('data:image/jpeg') for x in sig) and all(p['signeA'] for p in f['participants']),
+             'signatures d\'émargement non enregistrées : %s' % sig)
+    verifier(not any(p.get('signature') for p in f['participants']), 'image de signature restée dans la copie locale du rapport')
     verifier([p['libelle'] for p in f['points']][-1] == 'Gestion des bourrages', 'point ajouté à la main absent : %s' % f['points'])
     verifier(f.get('sujets') == ['Conduite de la machine', 'Changement de format'], 'sujets : %s' % f.get('sujets'))
     # formation enregistrée avant le choix multiple : son intitulé devient son sujet
@@ -1947,8 +1951,9 @@ async def test_copies_et_correcteur(nav, adresse):
     await pg.click('.sheet.open [data-a="fermer"]')
     await pg.wait_for_timeout(300)
     texte = await pg.input_value('#evTexte')
-    verifier("vérins" in texte and "l'étanchéité" in texte and texte.startswith('Les'), 'texte non corrigé : %s' % texte)
-    verifier("vérins" in await pg.evaluate('APP.rapport.evenements[APP.rapport.evenements.length - 1].texte'), 'correction non enregistrée')
+    # règles sûres seulement : accents, apostrophe, majuscule (les accords ne sont plus touchés)
+    verifier("vérin" in texte and "contrôle" in texte and "l'étanchéité" in texte and texte.startswith('Les'), 'texte non corrigé : %s' % texte)
+    verifier("vérin" in await pg.evaluate('APP.rapport.evenements[APP.rapport.evenements.length - 1].texte'), 'correction non enregistrée')
     await pg.click('.assistant-bar [data-a="enregistrer"]')
     await pg.wait_for_timeout(400)
     # --- LanguageTool (simulé ici) : accords ; noms et références jamais signalés ---
@@ -2011,6 +2016,10 @@ TESTS = [test_identite_et_numeros, test_photos_conservees, test_rapport_pdf_et_w
          test_annuaire, test_chrono_plusieurs_jours, test_formation, test_fiche_responsable_sav,
          test_balayage_formation_fiches, test_techniciens_et_numero, test_pause_journee, test_demande_client,
          test_collegue_soi_meme, test_synchro_pc_telephone, test_copies_et_correcteur]
+# Tests des corrections du bilan du 17/12/2026 : fichier voisin, mêmes outils.
+import test_correctifs_bilan as _bilan
+_bilan.brancher(sys.modules[__name__])
+TESTS = TESTS + _bilan.TESTS
 # BFR_TEST=nom_du_test : ne lancer qu'un seul test (ex. BFR_TEST=test_rapport_pdf_et_word)
 if os.environ.get('BFR_TEST'):
     TESTS = [f for f in TESTS if f.__name__ == os.environ['BFR_TEST']]

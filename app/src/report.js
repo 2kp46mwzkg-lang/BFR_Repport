@@ -163,6 +163,15 @@
     a = a || {}; b = b || {};
     const ka = cleNomPersonne(a.nom), kb = cleNomPersonne(b.nom);
     if (ka && kb && ka === kb) return true;
+    /* Même e-mail ou même téléphone : la même personne seulement si les noms ne se
+       contredisent pas (un mot du nom en commun, ou l'un des deux sans nom). Avant, deux
+       collègues joignables au même numéro (standard, téléphone d'équipe) ou à la même
+       adresse passaient pour une seule personne, et l'un d'eux disparaissait du rapport. */
+    if (ka && kb) {
+      const mots = (k) => k.split(' ').filter(m => m.length >= 3);
+      const ma = mots(ka), mb = mots(kb);
+      if (!ma.some(m => mb.indexOf(m) >= 0)) return false;
+    }
     const ea = String(a.email || '').trim().toLowerCase(), eb = String(b.email || '').trim().toLowerCase();
     if (ea && eb && ea === eb) return true;
     const ta = String(a.tel || '').replace(/\D/g, '').slice(-9), tb = String(b.tel || '').replace(/\D/g, '').slice(-9);
@@ -239,15 +248,50 @@
     };
   }
   /* Copie du rapport pour l'impression : la journée en cours apparaît dans le relevé. */
-  function pourRapport(i) {
-    if (!i || !i.multiJours || !i.chrono || !i.chrono.jourEnCours || !i.chrono.debut) return i;
-    const j = jourDepuisChrono(i.chrono, i.chrono.fin || null);
-    j.enCours = !i.chrono.fin;
-    return Object.assign({}, i, {
-      jours: (i.jours || []).concat([j]),
-      chrono: Object.assign({}, i.chrono, { jourEnCours: false })
-    });
+  /* Phrase d'accord du client : celle des réglages, sinon la phrase par défaut. La même
+     est affichée à côté de la case à cocher de l'écran de signature. */
+  function mentionClient(s) {
+    return valeur(s && s.impression && s.impression.mentionClient) ||
+      "Le client reconnaît avoir pris connaissance du présent rapport, avoir reçu les explications du technicien et accepte les constats et travaux décrits.";
   }
+  function pourRapport(i) {
+    if (!i || !i.multiJours) return i;
+    let jours = (i.jours || []).slice(), chrono = i.chrono;
+    if (chrono && chrono.jourEnCours && chrono.debut) {
+      const j = jourDepuisChrono(chrono, chrono.fin || null);
+      j.enCours = !chrono.fin;
+      jours.push(j);
+      chrono = Object.assign({}, chrono, { jourEnCours: false });
+    }
+    if (!jours.length) return i;
+    return Object.assign({}, i, { jours: trierJours(jours), chrono: chrono });
+  }
+  /* Relevé dans l'ordre des dates : une journée ajoutée après coup se place à sa date
+     (avant, le rapport pouvait annoncer « du 15/12 au 14/12 »). */
+  function trierJours(jours) {
+    const cmp = (a, b) => String(a || '') < String(b || '') ? -1 : (String(a || '') > String(b || '') ? 1 : 0);
+    return (jours || []).map(function (j, k) { return { j: j, k: k }; })
+      .sort(function (a, b) { return cmp(a.j.date, b.j.date) || cmp(a.j.debut, b.j.debut) || (a.k - b.k); })
+      .map(function (x) { return x.j; });
+  }
+  /* Durée d'une journée du relevé, arrondie à la minute : c'est la valeur imprimée, et les
+     totaux sont la somme de ces valeurs. Avant, le tableau additionnait des heures arrondies
+     au centième : « 6 h 59 » pour trois journées de 2 h 20, et parfois « 23 h 60 ». */
+  function msJour(j) {
+    if (!j) return 0;
+    let ms = 0;
+    if (typeof j.dureeMs === 'number') ms = j.dureeMs;
+    else if (typeof j.dureeHeures === 'number') ms = j.dureeHeures * 3600000;
+    else if (typeof j.duree === 'number') ms = j.duree * 3600000;
+    else if (j.debut && j.fin) {
+      const p1 = String(j.debut).split(':').map(Number), p2 = String(j.fin).split(':').map(Number);
+      let min = (p2[0] * 60 + p2[1]) - (p1[0] * 60 + p1[1]);
+      if (min < 0) min += 1440;                       // journée qui passe minuit
+      ms = (min - (Number(j.pauseMinutes) || 0)) * 60000;
+    }
+    return Math.max(0, Math.round(ms / 60000)) * 60000;
+  }
+  function texteDureeJour(ms) { return ms > 0 ? formatDuree(ms) + ' (' + dureeDecimale(ms) + ' h)' : '—'; }
 
   function dureeTotale(i, maintenant) {
     if (!i) return 0;
@@ -255,22 +299,7 @@
     if (i.multiJours && ((Array.isArray(i.jours) && i.jours.length > 0) || jourEnCours)) {
       // journées terminées + journée en cours du chrono
       let totalMs = jourEnCours ? dureeMs(i.chrono, maintenant) : 0;
-      (i.jours || []).forEach(function (j) {
-        if (typeof j.dureeMs === 'number') {
-          totalMs += j.dureeMs;
-        } else if (typeof j.dureeHeures === 'number') {
-          totalMs += Math.round(j.dureeHeures * 3600000);
-        } else if (typeof j.duree === 'number') {
-          totalMs += Math.round(j.duree * 3600000);
-        } else if (j.debut && j.fin) {
-          const p1 = j.debut.split(':').map(Number);
-          const p2 = j.fin.split(':').map(Number);
-          let min = (p2[0] * 60 + p2[1]) - (p1[0] * 60 + p1[1]);
-          if (min < 0) min += 1440;                       // journée qui passe minuit
-          min -= (Number(j.pauseMinutes) || 0);
-          if (min > 0) totalMs += min * 60000;
-        }
-      });
+      (i.jours || []).forEach(function (j) { totalMs += msJour(j); });
       return totalMs;
     }
     return dureeMs(i.chrono, maintenant);
@@ -858,14 +887,20 @@
         sectionFormation, sectionDemandes]
         .concat(fin);
     }
+    /* Catégories ajoutées dans les réglages : aucune partie de ces deux plans ne les
+       prenait, leurs constats étaient comptés en synthèse mais jamais imprimés. */
+    const parties = [d.secu, d.haute, d.basse, d.info].filter(Boolean);
+    const couvertes = {};
+    parties.forEach(x => (x.categories || []).forEach(c => { couvertes[c] = true; }));
+    const restantes = ((s && s.categories) || []).map(c => c && c.id).filter(c => c && !couvertes[c]);
+    const autres = (titre) => restantes.length ? [{ id: 'autres', type: 'evenements', titre: titre, categories: restantes }] : [];
     if (type === 'audit') {
-      return [d.synthese, d.secu, d.haute, d.basse, d.info, travaux, sectionFormation, sectionDemandes].concat(fin);
+      return [d.synthese].concat(parties, autres('0. Autres points relevés'), [travaux, sectionFormation, sectionDemandes], fin);
     }
     return [d.synthese, travaux,
       avec(d.secu, '0. Constats — Sécurité et urgences'), avec(d.haute, '0. Constats — Priorité haute'),
-      avec(d.basse, '0. Constats — Priorité basse'), avec(d.info, '0. Constats — Informations complémentaires'),
-      sectionFormation, sectionDemandes]
-      .concat(fin);
+      avec(d.basse, '0. Constats — Priorité basse'), avec(d.info, '0. Constats — Informations complémentaires')]
+      .concat(autres('0. Constats — Autres points'), [sectionFormation, sectionDemandes], fin);
   }
 
   /* ======================================================================
@@ -1324,18 +1359,24 @@
       // 2. Encadré de texte / commentaire
       const nbLignes = Math.max(lignes.length, 1);
       const hBoite = nbLignes * lh + 10;
-      p.rect(this.M, p.y, this.CW, hBoite, { stroke: C.bord, lineWidth: 0.5 });
-      for (let j = 0; j < lignes.length; j++) {
-        p.text(lignes[j], this.M + 9, p.y + 10.5 + j * lh, { size: 10.0, color: C.texte });
+      if (p.y + hBoite + 4 > this.limiteBas()) {
+        /* Texte plus haut que la place restante : il se poursuit sur les pages suivantes
+           (avant, il était dessiné d'un bloc, par-dessus le pied de page et hors de la page). */
+        this.blocTexte(null, texte);
+      } else {
+        p.rect(this.M, p.y, this.CW, hBoite, { stroke: C.bord, lineWidth: 0.5 });
+        for (let j = 0; j < lignes.length; j++) {
+          p.text(lignes[j], this.M + 9, p.y + 10.5 + j * lh, { size: 10.0, color: C.texte });
+        }
+        p.y += hBoite + 4;
       }
-      p.y += hBoite + 4;
       const mention = mentionEvenement(ev);
-      if (mention) { p.text(this.L(mention.texte), this.M + 9, p.y + 9, { size: 9.6, font: 'F2', color: hexRgb(mention.couleur) }); p.y += 16; }
+      if (mention) { this.saut(18); p.text(this.L(mention.texte), this.M + 9, p.y + 9, { size: 9.6, font: 'F2', color: hexRgb(mention.couleur) }); p.y += 16; }
       p.y += 10;
 
-      // 3. Photos harmonisées de l'évènement
+      // 3. Photos harmonisées de l'évènement : une rangée qui ne tient plus passe à la page suivante
       if (photosEv.length) {
-        await this.photos(photosEv.map(ph => ({ dataUrl: ph.dataUrl, legende: ph.legende || '' })), true, true);
+        await this.photos(photosEv.map(ph => ({ dataUrl: ph.dataUrl, legende: ph.legende || '' })), true, false);
       }
     }
 
@@ -1703,7 +1744,7 @@
 
       dessinerEntete();
 
-      let totalH = 0;
+      let totalMs = 0;
       for (let idx = 0; idx < jours.length; idx++) {
         const item = jours[idx];
         if (y + hLigne > p.H - this.M - 35) {
@@ -1719,9 +1760,9 @@
         const dt = frDate(item.date) || '—';
         const hor = item.enCours ? (item.debut + ' - ' + this.L('en cours')) : ((item.debut && item.fin) ? (item.debut + ' - ' + item.fin) : (item.debut || item.fin || '—'));
         const pauseTxt = item.pauseMinutes ? (item.pauseMinutes + ' min') : '—';
-        const dh = typeof item.dureeHeures === 'number' ? item.dureeHeures : (typeof item.duree === 'number' ? item.duree : 0);
-        totalH += dh;
-        const durTxt = dh > 0 ? (Math.floor(dh) + ' h ' + pad2(Math.round((dh % 1) * 60)) + ' (' + dh.toFixed(2).replace('.', ',') + ' h)') : '—';
+        const msJ = msJour(item);
+        totalMs += msJ;
+        const durTxt = texteDureeJour(msJ);
         const desc = valeur(item.description || item.activite) || '—';
 
         p.text(Pdf.trunc(dt, colDateW - 8, 9.2, false), this.M + 6, y + 13.5, { size: 9.2, color: C.texte });
@@ -1745,7 +1786,7 @@
       // Ligne total cumulé
       p.rect(this.M, y, this.CW, hLigne, { fill: C.bleuClair, stroke: C.bordFort, lineWidth: 0.6 });
       p.text(this.L('Total cumulé'), this.M + 6, y + 13.5, { size: 9.5, font: 'F2', color: C.bleu });
-      const totTxt = totalH > 0 ? (Math.floor(totalH) + ' h ' + pad2(Math.round((totalH % 1) * 60)) + ' (' + totalH.toFixed(2).replace('.', ',') + ' h)') : '—';
+      const totTxt = texteDureeJour(totalMs);
       p.text(totTxt, this.M + colDateW + colHorairesW + colPauseW + colDureeW / 2, y + 13.5, { size: 9.5, font: 'F2', color: C.bleu, align: 'center' });
       y += hLigne + 8;
       p.y = y;
@@ -1755,13 +1796,13 @@
     mentionValidation() {
       const i = this.i, s = this.s;
       const pcs = piecesRapport(i);
-      let mention = valeur((s.impression && s.impression.mentionClient)) ||
-        "Le client reconnaît avoir pris connaissance du présent rapport, avoir reçu les explications du technicien et accepte les constats et travaux décrits.";
+      let mention = mentionClient(s);
       if (pcs.length > 0) {
         mention += " La signature du client vaut pour acceptation du devis final et validation des pièces de rechange ci-dessus.";
       }
       const tr = calculerTrajet(i.trajet, this.etat.duree);
-      if (tr && tr.actif) {
+      // seulement tant que le retour réel n'est pas confirmé (avant, la phrase restait après)
+      if (tr && tr.actif && tr.retour && tr.retour.estime) {
         mention += " La durée du trajet retour est estimée sur la base du trajet aller constaté.";
       }
       if (this.etat.formations.length) mention += ' ' + MENTION_FORMATION;
@@ -1801,6 +1842,23 @@
       p.paragraph(mentionTraduite, this.M + 8, y0 + 3, this.CW - 16, { size: 8.8, lineHeight: 11.8, color: [0.42, 0.29, 0.05] });
       const y = y0 + hT + 10;
       const colW = (this.CW - 10) / 2;
+      // fonction (traduite si c'est une fonction proposée par l'appli) et contact de chaque colonne
+      const moteur = this;
+      const personnes = [i.signatureClient || {}, { fonction: s.technicien && s.technicien.fonction, contact: contactTech(s.technicien) }];
+      const lignesMention = personnes.map(function (c) {
+        const fct = valeur(c.fonction) ? moteur.L(valeur(c.fonction).trim()) : '', contact = valeur(c.contact);
+        const une = [fct, contact].filter(Boolean).join(' — ');
+        if (!une) return [];
+        const large = colW - 14;
+        if (Pdf.measure(une, 8.5, false) <= large) return [{ t: une, size: 8.5 }];
+        // sur deux lignes ; une ligne encore trop longue est écrite un peu plus petit, puis coupée en dernier recours
+        return [fct, contact].filter(Boolean).map(function (l) {
+          const w = Pdf.measure(l, 8.5, false);
+          const size = w <= large ? 8.5 : Math.max(6.8, Math.floor(8.5 * large / w * 10) / 10);
+          return { t: Pdf.trunc(l, large, size, false), size: size };
+        });
+      });
+      const decalage = lignesMention.some(function (l) { return l.length > 1; }) ? 11 : 0;
       [0, 1].forEach(function (k) {
         const x = this.M + k * (colW + 10);
         p.rect(x, y, colW, hBloc, { stroke: C.bordFort, lineWidth: 0.8 });
@@ -1808,20 +1866,22 @@
         p.text(k === 0 ? 'Le client (bon pour accord)' : 'Le technicien', x + 7, y + 12, { size: 9.4, font: 'F2', color: C.bleu });
         p.line(x, y + 17.5, x + colW, y + 17.5, { color: C.bordFort, width: 0.8 });
         const c = k === 0 ? (i.signatureClient || {}) : { nom: nomTechnicien(i, s), fonction: s.technicien && s.technicien.fonction, contact: contactTech(s.technicien), date: i.date, heure: heureFr(i.chrono && i.chrono.fin) };
-        p.text(valeur(c.nom) || '—', x + 7, y + 32, { size: 10.5, font: 'F2', color: C.texte });
-        /* Une seule ligne « fonction — téléphone · e-mail » pour ne pas empiéter sur
-           la place réservée à la signature (la boîte fait 124 pt de haut). */
-        const mention2 = [valeur(c.fonction), valeur(c.contact)].filter(Boolean).join(' — ');
-        if (mention2) p.text(mention2, x + 7, y + 45, { size: 8.5, color: C.gris });
-        p.text('Date : ' + frDate(c.date || i.date) + (c.heure ? ' à ' + c.heure : ''), x + 7, y + 57, { size: 8.5, color: C.gris });
+        p.text(Pdf.trunc(valeur(c.nom) || '—', colW - 14, 10.5, true), x + 7, y + 32, { size: 10.5, font: 'F2', color: C.texte });
+        /* « fonction — téléphone · e-mail » sur une ligne quand elle tient dans le cadre ;
+           sinon la fonction sur une ligne et le contact sur la suivante (avant, un e-mail
+           un peu long sortait du cadre et de la page). Les deux colonnes gardent le même pas. */
+        const mention = lignesMention[k];
+        mention.forEach(function (l, n) { p.text(l.t, x + 7, y + 45 + n * 11, { size: l.size, color: C.gris }); });
+        const yDate = y + 57 + decalage;
+        p.text('Date : ' + frDate(c.date || i.date) + (c.heure ? ' à ' + c.heure : ''), x + 7, yDate, { size: 8.5, color: C.gris });
         const sig = k === 0 ? sigClient : sigTech;
         if (sig) {
-          const maxW = colW - 20, maxH = hBloc - 68;
+          const maxW = colW - 20, maxH = hBloc - 68 - decalage;
           let w = maxW, h = w * (sig.h / sig.w);
           if (h > maxH) { h = maxH; w = h * (sig.w / sig.h); }
-          p.image(Pdf.dataUrlToBytes(sig.dataUrl), x + (colW - w) / 2, y + 64, w, h);
+          p.image(Pdf.dataUrlToBytes(sig.dataUrl), x + (colW - w) / 2, yDate + 7, w, h);
         } else {
-          p.text('Signature non recueillie', x + colW / 2, y + 80, { size: 9.0, color: C.gris, align: 'center' });
+          p.text('Signature non recueillie', x + colW / 2, y + 80 + decalage, { size: 9.0, color: C.gris, align: 'center' });
         }
       }, this);
 
@@ -1895,7 +1955,7 @@
 
       if (i.multiJours && Array.isArray(i.jours) && i.jours.length > 0) {
         const datesJ = i.jours.map(j => frDate(j.date)).filter(Boolean);
-        const plageDate = (datesJ.length > 1) ? (datesJ[0] + ' au ' + datesJ[datesJ.length - 1]) : (datesJ[0] || frDate(i.date));
+        const plageDate = (datesJ.length > 1) ? (datesJ[0] + ' ' + this.L('au') + ' ' + datesJ[datesJ.length - 1]) : (datesJ[0] || frDate(i.date));
         kvLignes.push(['Date d\'intervention', plageDate]);
         kvLignes.push(['Horaires sur site', i.jours.length + ' ' + this.L(i.jours.length > 1 ? 'Journées d\'intervention' : 'Journée')]);
       } else {
@@ -2295,7 +2355,7 @@
         ? techniciensWord.map(t => t.nom + (t.fonction ? ' (' + this.L(t.fonction) + ')' : '')).join(' · ')
         : (nomTechnicien(i, s) || '—');
 
-      let horLabelWord = (heureFr(i.chrono && i.chrono.debut) || '—') + ' - ' + (heureFr(i.chrono && i.chrono.fin) || 'en cours') + textePause(i, this);
+      let horLabelWord = (heureFr(i.chrono && i.chrono.debut) || '—') + ' - ' + (heureFr(i.chrono && i.chrono.fin) || this.L('en cours')) + textePause(i, this);
       if (i.multiJours && Array.isArray(i.jours) && i.jours.length > 0) {
         horLabelWord = i.jours.length + ' ' + this.L(i.jours.length > 1 ? 'Journées d\'intervention' : 'Journée');
       }
@@ -2373,14 +2433,14 @@
           { texte: this.L('Durée sur site'), gras: true, align: 'center', fond: 'E8EFFA' },
           { texte: this.L('Activité / Travaux'), gras: true, fond: 'E8EFFA' }
         ];
-        let totH = 0;
+        let totMs = 0;
         const lignesJours = i.jours.map(item => {
           const dt = frDate(item.date) || '—';
           const hor = item.enCours ? (item.debut + ' - ' + this.L('en cours')) : ((item.debut && item.fin) ? (item.debut + ' - ' + item.fin) : (item.debut || item.fin || '—'));
           const pauseTxt = item.pauseMinutes ? (item.pauseMinutes + ' min') : '—';
-          const dh = typeof item.dureeHeures === 'number' ? item.dureeHeures : (typeof item.duree === 'number' ? item.duree : 0);
-          totH += dh;
-          const durTxt = dh > 0 ? (Math.floor(dh) + ' h ' + pad2(Math.round((dh % 1) * 60)) + ' (' + dh.toFixed(2).replace('.', ',') + ' h)') : '—';
+          const msJ = msJour(item);
+          totMs += msJ;
+          const durTxt = texteDureeJour(msJ);
           const desc = valeur(item.description || item.activite) || '—';
           return [
             { texte: dt },
@@ -2390,7 +2450,7 @@
             { texte: desc }
           ];
         });
-        const durTotTxt = totH > 0 ? (Math.floor(totH) + ' h ' + pad2(Math.round((totH % 1) * 60)) + ' (' + totH.toFixed(2).replace('.', ',') + ' h)') : '—';
+        const durTotTxt = texteDureeJour(totMs);
         lignesJours.push([
           { texte: this.L('Total cumulé'), gras: true, fond: 'E8EFFA' },
           { texte: '', fond: 'E8EFFA' },
@@ -2430,8 +2490,8 @@
           const dom = (this.s.domaines || []).filter(x => this.etat.parDomaine[x.id])
             .map(x => this.L(x.libelle) + ' : ' + this.etat.parDomaine[x.id]);
           if (dom.length) d.para(dom.join('   •   '), { taille: 10.5, couleur: '334155', apres: 60 });
-          d.para('Heures passées sur site : ' + (formatDuree(this.etat.duree) || '—') +
-            (this.etat.duree ? ' (' + dureeDecimale(this.etat.duree) + ' h)' : '') + '   •   Photos : ' + this.etat.nbPhotos,
+          d.para(this.L('Heures passées sur site') + ' : ' + (formatDuree(this.etat.duree) || '—') +
+            (this.etat.duree ? ' (' + dureeDecimale(this.etat.duree) + ' h)' : '') + '   •   ' + this.L('Photos') + ' : ' + this.etat.nbPhotos,
             { taille: 10.5, apres: 120 });
           if (valeur(i.resumeTechnicien)) {
             d.para('Synthèse du technicien', { font: 'Poppins', gras: true, taille: 11.5, apres: 40 });
@@ -2641,13 +2701,12 @@
           }
           if (dernierTypeEtaitEvenement) d.sautDePage();
           d.bandeau(num(section, 'Validation'));
-          let mention = valeur(this.s.impression && this.s.impression.mentionClient) ||
-            "Le client reconnaît avoir pris connaissance du présent rapport, avoir reçu les explications du technicien et accepte les constats et travaux décrits.";
+          let mention = mentionClient(this.s);
           const pcs = piecesRapport(i);
           if (pcs.length > 0) {
             mention += " La signature du client vaut pour acceptation du devis final et validation des pièces de rechange ci-dessus.";
           }
-          if (tr && tr.actif) {
+          if (tr && tr.actif && tr.retour && tr.retour.estime) {
             mention += " La durée du trajet retour est estimée sur la base du trajet aller constaté.";
           }
           if (this.etat.formations.length) mention += ' ' + MENTION_FORMATION;
@@ -2661,18 +2720,22 @@
           }
           d.para(traduirePhrases(mention, this.langue), { taille: 9.8, apres: 160, encadre: true });
           const cli = i.signatureClient || {};
+          const sansSignature = this.L('Signature non recueillie');
+          const caseSignature = (img) => img ? { image: img, imageCm: 5.2 } : { texte: sansSignature, couleur: '64748B', align: 'center' };
           const ligAccompagne = (colleguesP1Word.length > 0)
             ? [[{ texte: '' }, { texte: this.L('Accompagné de') + ' : ' + colleguesP1Word.map(c => c.nom + (c.fonction ? ' (' + this.L(c.fonction) + ')' : '')).join(', ') }]]
             : [];
           d.tableau([
             [{ texte: this.L('Le client (bon pour accord)'), gras: true, fond: 'E8EFFA' }, { texte: this.L('Le technicien'), gras: true, fond: 'E8EFFA' }],
             [{ texte: valeur(cli.nom) || '—' }, { texte: valeur(i.technicien) || valeur(s.technicien && s.technicien.nom) || '—' }],
-            [{ texte: valeur(cli.fonction) || '' }, { texte: [valeur(s.technicien && s.technicien.fonction), contactTech(s.technicien)].filter(Boolean).join(' — ') }]
+            [{ texte: valeur(cli.fonction) || '' }, { texte: [valeur(s.technicien && s.technicien.fonction) ? this.L(valeur(s.technicien.fonction).trim()) : '', contactTech(s.technicien)].filter(Boolean).join(' — ') }]
           ].concat(ligAccompagne).concat([
             [{ texte: 'Date : ' + frDate(cli.date || i.date) + (cli.heure ? ' à ' + cli.heure : '') },
-             { texte: 'Date : ' + frDate(i.date) + (heureFr(i.chrono && i.chrono.fin) ? ' à ' + heureFr(i.chrono && i.chrono.fin) : '') }]
+             { texte: 'Date : ' + frDate(i.date) + (heureFr(i.chrono && i.chrono.fin) ? ' à ' + heureFr(i.chrono && i.chrono.fin) : '') }],
+            /* Signatures dans leur case, comme dans le PDF (avant : celle du client était posée
+               sous le tableau, celle du technicien et « Signature non recueillie » manquaient). */
+            [caseSignature(cli.dataUrl), caseSignature(s.technicien && s.technicien.signature)]
           ]), { largeurs: [50, 50] });
-          if (cli.dataUrl) d.image(cli.dataUrl, 6, { hauteurMaxCm: 3 });
         }
       }
       return { blob: this.doc.blob(), filename: nomFichier(this.i, 'docx', this.opts.suffixe ? this.langue : null) };
@@ -2764,10 +2827,11 @@
     return appliquer(base, variables(i, s));
   }
   function corpsMail(i, s, langue) {
-    let tpl = (s && s.mail && s.mail.corps) || '';
-    if (!tpl || tpl.indexOf('pointsCles') !== -1 || tpl.indexOf('Points clés') !== -1 || tpl.indexOf('{{actions}}') !== -1 || tpl.indexOf('Travaux réalisés') !== -1 || tpl.indexOf('nbEvenements') !== -1 || tpl.indexOf('Synthèse :') !== -1 || tpl.indexOf('Cordialement') !== -1 || tpl.indexOf('{{technicien}}') !== -1 || tpl.indexOf('Restant à votre entière disposition') !== -1) {
-      tpl = defaultCorpsMail();
-    }
+    /* Le texte saisi dans les réglages est utilisé tel quel. Avant, il était remplacé en
+       silence par le texte par défaut dès qu'il contenait « Cordialement », {{technicien}}
+       ou quelques autres mots (les anciens modèles sont repris une fois pour toutes à la
+       mise à jour, voir la migration corpsMailV2). */
+    const tpl = String((s && s.mail && s.mail.corps) || '').trim() ? s.mail.corps : defaultCorpsMail();
     const vars = variables(i, s);
     let corps = appliquer(tpl, vars);
     // Nettoyer les parenthèses vides si le lieu n'est pas renseigné (ex: "CLIENT () — MACHINE" -> "CLIENT — MACHINE")
@@ -3018,6 +3082,7 @@
     genererDOCX: function (i, s, opts) { return new RapportWord(i, s, opts).generer(); },
     canevasDefaut: canevasDefaut,
     etat: etat, evenementsDe: evenementsDe, dureeMs: dureeMs, dureeTotale: dureeTotale, formatDuree: formatDuree,
+    msJour: msJour, trierJours: trierJours, texteDureeJour: texteDureeJour, mentionClient: mentionClient,
     dureeDecimale: dureeDecimale, calculerTrajet: calculerTrajet, frDate: frDate, heureFr: heureFr, valeur: valeur, slug: slug,
     listeMachines: listeMachines, listeTechniciens: listeTechniciens,
     objetMail: objetMail, corpsMail: corpsMail, defaultCorpsMail: defaultCorpsMail, variables: variables,

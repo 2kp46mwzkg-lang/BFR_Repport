@@ -242,6 +242,7 @@
         if (t.id === 'evTexte') {
           this.ev.texte = t.value;
           this.texteModifiePendantDictee(t.value);
+          this.majBoutonRelire();
           this.maj();
           return;
         }
@@ -341,6 +342,7 @@
     maj() { if (this.ctx.onMaj) this.ctx.onMaj(this.ev); }
 
     enregistrer() {
+      this.validerSaisiesEnAttente();
       if (this.estFormation()) {
         const f = this.fm();
         if (!Report.titreFormation(f)) { this.aller(1); this.toast('Choisissez d\'abord le ou les sujets de la formation'); return; }
@@ -383,8 +385,20 @@
       if (this.ctx.onFermer) this.ctx.onFermer(this.ev);
     }
 
+    /* Une désignation de pièce, un participant ou un point de programme tapés mais pas
+       « ajoutés » : ils sont ajoutés en quittant l'étape ou en enregistrant (avant, la
+       saisie était perdue sans un mot). */
+    validerSaisiesEnAttente() {
+      if (!this.overlay) return;
+      const rempli = (id) => { const el = this.overlay.querySelector('#' + id); return !!(el && valeur(el.value)); };
+      if (this.estDemande() && (rempli('dmPcDenom') || rempli('dmPcRef'))) { this.ajouterPieceDemande(); this.toast('Pièce ajoutée à la demande'); }
+      if (this.estFormation() && rempli('fmNom')) this.ajouterParticipant();
+      if (this.estFormation() && rempli('fmPoint')) this.ajouterPoint();
+    }
+
     aller(n) {
       if (n < 1 || n > 4) return;
+      this.validerSaisiesEnAttente();
       // le domaine est obligatoire dès la sortie de l'étape 1 (avant : bloqué seulement à l'étape 3) ;
       // pour une formation, c'est l'intitulé
       if (n >= 2 && this.estFormation() && !this.titreFormation()) { this.toast('Choisissez d\'abord le ou les sujets de la formation'); return; }
@@ -527,9 +541,10 @@
     /* Correcteur d'orthographe : le texte de l'évènement, surligné avec ses fautes. */
     corriger() {
       if (!this.ctx.corriger) return;
-      if (this.ecoute) this.arreterDictee();
       const champ = this.overlay.querySelector('#evTexte');
       if (champ) this.ev.texte = champ.value;
+      // la dictée s'arrête : l'écran le montre (avant, « À l'écoute » restait affiché, micro coupé)
+      if (this.ecoute) { this.arreterDictee(); this.rendre(true); this.toast('Dictée arrêtée pour la correction'); }
       if (!valeur(this.ev.texte)) { this.toast('Écrivez ou dictez d\'abord le texte'); return; }
       this.ctx.corriger(this.ev.texte, (t) => {
         this.ev.texte = t;
@@ -1024,12 +1039,12 @@
       return Assistant.normaliserDictee(t).replace(/[^a-z0-9à-ÿ]/gi, '').toLowerCase();
     }
 
-    /* Détecte si la fin de 'last' chevauche le début de 'next' (1 à N mots) et les fusionne */
-    static fusionnerChevauchement(last, next) {
+    /* Détecte si la fin de 'last' chevauche le début de 'next' (minMots à N mots) et les fusionne */
+    static fusionnerChevauchement(last, next, minMots) {
       const w1 = (last || '').trim().split(/\s+/).filter(Boolean);
       const w2 = (next || '').trim().split(/\s+/).filter(Boolean);
       const maxK = Math.min(w1.length, w2.length);
-      for (let k = maxK; k >= 1; k--) {
+      for (let k = maxK; k >= (minMots || 1); k--) {
         const tail = w1.slice(-k).map(w => w.toLowerCase().replace(/[^a-z0-9à-ÿ]/g, '')).join(' ');
         const head = w2.slice(0, k).map(w => w.toLowerCase().replace(/[^a-z0-9à-ÿ]/g, '')).join(' ');
         if (tail && head && tail === head) {
@@ -1079,6 +1094,11 @@
           for (let i = 0; i <= resultat.length - 2 * k; i++) {
             const seq1 = resultat.slice(i, i + k).map(w => w.toLowerCase().replace(/[^a-z0-9à-ÿ]/g, '')).join(' ');
             const seq2 = resultat.slice(i + k, i + 2 * k).map(w => w.toLowerCase().replace(/[^a-z0-9à-ÿ]/g, '')).join(' ');
+            /* Un mot seul répété n'est pas toujours un bégaiement du micro : « nous nous sommes
+               aperçus », « vous vous en chargez », une valeur dite deux fois (« 6 bars 6 bars »
+               se lit en groupe de deux mots, laissé aussi quand il commence par un nombre). */
+            if (k === 1 && (/^(nous|vous)$/.test(seq1) || /^\d/.test(seq1))) continue;
+            if (k > 1 && /^\d/.test(seq1)) continue;
             if (seq1 && seq2 && seq1 === seq2) {
               resultat.splice(i + k, k);
               change = true;
@@ -1094,16 +1114,26 @@
     /* Ponctuation vocale en français sans casser les termes techniques ('point de consigne') */
     static appliquerPonctuationVocale(texte) {
       if (!texte) return '';
+      /* (\b ne reconnaît pas les lettres accentuées : « à la ligne » n'était jamais remplacé.)
+         Un mot de ponctuation n'est remplacé que s'il ne peut pas être un nom :
+         « deux points de graissage », « contrôle de deux points », « mise au point »,
+         « le point bas », « 0 virgule 5 » restent des mots (ou une virgule décimale). */
+      const L = 'A-Za-zÀ-ÖØ-öø-ÿ0-9';
+      const avant = '(?<![' + L + '])', apres = '(?![' + L + '])';
+      const determinant = "(?:au|du|le|un|ce|chaque|quel|aucun|premier|deuxième|second|troisième|dernier|seul|même|bon|mauvais|autre|notre|votre|son|mon|leur|ton|nul)";
+      const avantNombre = "(?:de|des|les|ces|en|sur|par|à|aux|avec|entre|nos|vos|ses|mes|leurs|quelques|plusieurs|sans|pour|a|ai|ont|avons|sont|reste|restent)";
       return texte
-        .replace(/\bpoint à la ligne\b/gi, '.\n')
-        .replace(/\bà la ligne\b/gi, '\n')
-        .replace(/\bretour à la ligne\b/gi, '\n')
-        .replace(/\bpoint d'interrogation\b/gi, '?')
-        .replace(/\bpoint d'exclamation\b/gi, '!')
-        .replace(/\bdeux points\b/gi, ':')
-        .replace(/\bvirgule\b/gi, ',')
-        .replace(/\bpoint\b(?!\s+(?:de|d'|dur|mort|chaud|singulier|clef|fixe|zéro|central))/gi, '.')
-        .replace(/\s+([.,;:!?])/g, '$1')
+        .replace(new RegExp('(\\d)\\s+virgule\\s+(\\d)', 'gi'), '$1,$2')
+        .replace(new RegExp(avant + 'point à la ligne' + apres, 'gi'), '.\n')
+        .replace(new RegExp(avant + 'retour à la ligne' + apres, 'gi'), '\n')
+        .replace(new RegExp(avant + 'à la ligne' + apres, 'gi'), '\n')
+        .replace(new RegExp(avant + "point d'interrogation" + apres, 'gi'), '?')
+        .replace(new RegExp(avant + "point d'exclamation" + apres, 'gi'), '!')
+        .replace(new RegExp('(?<!' + avantNombre + '\\s)' + avant + 'deux points' + apres + "(?!\\s+(?:de|d'|du|des|sur|par|en|à|durs|hauts|bas|chauds|fixes|morts)" + apres + ')', 'gi'), ':')
+        .replace(new RegExp(avant + 'virgule' + apres, 'gi'), ',')
+        .replace(new RegExp('(?<!' + determinant + '\\s)' + avant + 'point' + apres + "(?!\\s+(?:de|d'|du|des|dur|mort|chaud|haut|bas|singulier|clef|clé|fixe|zéro|central|neutre|milieu)" + apres + ')', 'gi'), '.')
+        .replace(/[ \t]+([.,;:!?])/g, '$1')
+        .replace(/[ \t]*\n[ \t]*/g, '\n')
         .replace(/([.!?]\s+)([a-zà-ÿ])/g, function (m, p1, p2) {
           return p1 + p2.toUpperCase();
         });
@@ -1122,11 +1152,14 @@
       if (keyS.startsWith(keyB)) return s;
       if (keyB.startsWith(keyS)) return b;
 
-      const chev = Assistant.fusionnerChevauchement(b, s);
+      /* Texte existant terminé par une ponctuation : la dictée commence une nouvelle phrase,
+         rien n'en est retiré (avant, « Dépose du moteur. » + « moteur envoyé… » donnait
+         « Dépose du moteur. envoyé… »). Sinon, il faut au moins deux mots communs pour
+         conclure que le micro a redit la fin du texte. */
+      if (/[.!?:;]$/.test(b)) return b + ' ' + s.charAt(0).toUpperCase() + s.slice(1);
+      const chev = Assistant.fusionnerChevauchement(b, s, 2);
       if (chev) return chev;
-
-      const sep = (/[.!?]$/.test(b) || /\n$/.test(b)) ? ' ' : ' ';
-      return b + sep + s;
+      return b + ' ' + s;
     }
 
     /* ---------- dictée / relecture ----------
@@ -1227,6 +1260,7 @@
           champ.value = texteTotal;
           champ.scrollTop = champ.scrollHeight;
         }
+        self.majBoutonRelire();
         self.maj();
       };
 
@@ -1310,6 +1344,13 @@
       if (rec) { try { rec.stop(); } catch (e) {} }
     }
 
+    /* « Relire » suit le texte : grisé seulement quand il n'y a rien à lire (avant, il
+       restait grisé après la saisie, jusqu'à un changement d'étape). */
+    majBoutonRelire() {
+      const b = this.overlay && this.overlay.querySelector('[data-a="relire"]');
+      if (b) b.disabled = !valeur(this.ev.texte);
+    }
+
     relire() {
       if (!this.ev.texte) { this.toast('Rien à relire'); return; }
       if (!('speechSynthesis' in window)) { this.toast('Relecture vocale indisponible'); return; }
@@ -1323,6 +1364,9 @@
   }
 
   global.Assistant = {
+    /* (tests) nettoyage du texte dicté */
+    dictee: { ponctuation: Assistant.appliquerPonctuationVocale, repetitions: Assistant.eliminerRepetitionsConsecutives,
+      fusion: Assistant.fusionnerAvecBase, finals: Assistant.mergeFinalHypotheses },
     ouvrir: function (evenement, ctx) { return new Assistant(evenement, ctx); },
     nouvelEvenement: function (opts) {
       opts = opts || {};

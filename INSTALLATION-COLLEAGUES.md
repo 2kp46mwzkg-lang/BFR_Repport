@@ -67,11 +67,14 @@ liste importée si nécessaire.
 ## 4. Sur le terrain
 
 - **Démarrer / arrêter** le chrono à l'arrivée et au départ : les heures sur site se calculent
-  toutes seules (pauses comprises).
+  toutes seules (pauses déduites). Au démarrage, le rapport prend la **date du jour**, même
+  s'il a été préparé quelques jours avant. À « Terminer », l'application demande si les
+  **travaux sont terminés** (Oui / Partiellement / Non).
 - **Intervention sur plusieurs jours (multi-jours)** : appuyer sur **« ✏️ Ajuster »** ou le chrono,
   cocher **« Intervention sur plusieurs jours (multi-jours) »** et renseigner les horaires, temps de
   pause et travaux réalisés pour chaque journée. Les heures cumulées se calculent automatiquement
-  et sont détaillées dans un tableau dédié du rapport.
+  et sont détaillées dans un tableau dédié du rapport, rangé par date. Rien n'est modifié tant
+  que vous n'avez pas touché **« Enregistrer »** (« Annuler » annule vraiment).
 - **Intervention sur plusieurs machines** : dans la fiche *Client & machine*, appuyer sur
   **« ➕ Ajouter une autre machine »** (machine, modèle, n° de série). Lors de l'ajout d'un
   évènement, un sélecteur permet de rattacher le constat / la photo à la machine concernée.
@@ -90,17 +93,23 @@ liste importée si nécessaire.
 - **Pièces de rechange** : bouton **« ➕ Ajouter pièce de rechange »** (dénomination, référence, quantité)
   pour les pièces neuves remplacées ou laissées dans le stock client. Elles figurent dans un tableau
   dédié du rapport et la signature du client vaut acceptation du devis final.
-- **Fin d'intervention** : point avec le client, explication de vive voix, puis **signature du
-  client** au doigt sur l'écran.
+- **Photos complémentaires** (vue d'ensemble, plaque de la machine…) : carte du même nom, sous
+  les pièces de rechange ; elles sont imprimées à la fin du rapport.
+- **Fin d'intervention** : point avec le client, explication de vive voix, puis le client
+  **coche la case d'accord** et **signe** au doigt sur l'écran.
 - **Client étranger** : dans *Client & machine*, cocher **« Traduire le rapport dans la langue
   du client »** et choisir la langue (anglais, allemand, néerlandais, espagnol, italien,
-  portugais). Deux rapports sont alors envoyés dans le même mail : le français **et** la
-  version traduite. La langue est retenue pour ce client (reproposée la fois suivante).
-  Un appui sur **« Préparer la langue sur ce téléphone »**, au bureau ou en Wi-Fi, télécharge
-  la langue une bonne fois : ensuite la traduction fonctionne **même sans réseau**.
+  portugais). Deux rapports sont alors créés : le français **et** la version du client. La
+  langue est retenue pour ce client (reproposée la fois suivante). Les **libellés** du rapport
+  sont toujours traduits. Les **commentaires saisis** ne le sont sur un téléphone que si vous
+  activez *Réglages → Traduction du rapport → service en ligne* (il faut du réseau ; vos textes
+  sont alors envoyés à ce service). Sinon ils restent en français, et l'application le dit.
+  L'écran d'envoi indique combien de textes ont été traduits.
 - **Soumettre le rapport** : le PDF (+ Word) est créé dans le téléphone, puis envoyé au client
   et au responsable SAV par mail / partage Android (Gmail). L'envoi demande du réseau ;
-  **la création du rapport, elle, marche hors connexion**.
+  **la création du rapport, elle, marche hors connexion**. Vos textes partent tels que vous
+  les avez écrits : le bouton **« Corriger »** propose des corrections, il n'en fait aucune
+  sans vous.
 - **Historique** : les rapports sont conservés dans le téléphone (relisibles, réexportables).
 
 ## 4 bis. Fiche préparée par le responsable SAV
@@ -118,24 +127,34 @@ pièces à emporter, consignes) et vous l'envoyer par e-mail.
   proposé). Les autres sont vos collègues sur site ; vous n'apparaissez jamais comme votre
   propre collègue.
 
-## 4 ter. Synchroniser le PC et le téléphone
-
-☰ → **Synchroniser PC ⇄ téléphone**. Les deux appareils partagent un fichier commun
-(`synchro-bfr.json`) rangé dans votre OneDrive (ou iCloud Drive, Google Drive) :
-
-- **Première fois**, sur l'appareil qui a le plus de données : *Créer le fichier commun* et le
-  ranger dans le OneDrive.
-- **Sur le PC** (Chrome ou Edge) : *Synchroniser maintenant* ; l'application retrouve le
-  fichier toute seule.
-- **Sur le téléphone** : *1. Ouvrir le fichier commun* (Fichiers → OneDrive), puis
-  *2. Enregistrer le fichier commun* au même endroit en **remplaçant** l'ancien.
-- Rien ne passe par l'e-mail ; la version la plus récente de chaque rapport gagne, sans doublon.
 - **Pièces à emporter** : sur place, touchez pour chacune **« Laissée sur site »** ou
   **« Rapportée »** (modifiez la quantité si vous n'en laissez qu'une partie). Seules les
   pièces laissées sur site sont dans le rapport du client.
 - **iPhone, application installée sur l'écran d'accueil** : le lien s'ouvre dans Safari.
   Touchez « Copier la fiche », puis dans l'application : **Menu → Recevoir une fiche** et
   collez.
+
+## 4 ter. Synchroniser le PC et le téléphone
+
+☰ → **Synchroniser PC ⇄ téléphone**. Les deux appareils partagent un fichier commun
+(`synchro-bfr.json`) rangé dans votre OneDrive (ou iCloud Drive, Google Drive). Mettez d'abord
+l'application à jour sur **les deux** appareils (☰ → Actualiser).
+
+- **Sur le PC** (Chrome ou Edge) : **« Choisir le dossier partagé (OneDrive…) et
+  synchroniser »** une fois ; ensuite **« Synchroniser maintenant »**. La première fois, le
+  fichier commun est créé dans ce dossier.
+- **Sur un téléphone Android** : **« Choisir le fichier et mettre à jour »** (le fichier commun,
+  dans OneDrive), puis **« Envoyer vers OneDrive… »** et ranger le fichier dans le dossier
+  partagé (ou « Enregistrer sur le téléphone », puis le déplacer). Au tour suivant, le PC
+  réunit ce fichier avec le sien.
+- **Sur un iPhone** : **« Choisir le fichier et mettre à jour »** (Fichiers → OneDrive), puis
+  **« Enregistrer le fichier commun »** au même endroit en **remplaçant** l'ancien.
+- Rien ne passe par l'e-mail ; la version la plus récente de chaque rapport est gardée, sans
+  doublon. Vos **réglages ne sont jamais vidés** par l'autre appareil.
+- Le fichier commun reste **léger** : il ne transporte les photos que tant que l'autre appareil
+  ne les a pas. Ce n'est donc **pas une sauvegarde** (voir § 5). Sur un **nouvel appareil**,
+  les rapports arrivent d'abord, leurs photos au tour suivant : synchronisez l'ancien
+  appareil, puis de nouveau le nouveau.
 
 ## 5. Précautions
 
@@ -145,8 +164,13 @@ pièces à emporter, consignes) et vous l'envoyer par e-mail.
   nouvelle version au lancement et la recharge si besoin) ; la liste clients importée et les
   rapports enregistrés sont conservés. Le **n° de version** en cours figure dans
   ☰ → *Mode d'emploi*, tout en bas.
+- **Sauvegarde** : ☰ → *Exporter la sauvegarde*, régulièrement (tous les rapports avec leurs
+  photos). À l'import, un rapport plus récent sur le téléphone n'est pas remplacé, et vos
+  réglages ne sont repris qu'avec votre accord.
 - Aucune donnée client n'est envoyée à un serveur : rapports et listes restent dans les
-  téléphones, les mails partent du compte mail du technicien.
+  téléphones, les mails partent du compte mail du technicien. Deux options, désactivées au
+  départ, envoient du texte à un service extérieur quand vous les activez : le correcteur
+  complet (LanguageTool) et la traduction en ligne des commentaires (MyMemory).
 
 ## 6. En cas de souci
 
@@ -155,13 +179,11 @@ pièces à emporter, consignes) et vous l'envoyer par e-mail.
   installée, elle, fonctionne hors connexion.
 - **Le mail ne part pas** : la création du rapport est bonne, choisir Gmail / Outlook dans la
   fenêtre de partage, ou réessayer avec du réseau ; le PDF est disponible dans l'application.
-- **La version traduite n'est pas complète** (commentaires restés en français) : la langue
-  n'avait pas encore été téléchargée sur ce téléphone au moment de l'envoi. Rouvrir la fiche
-  du client, appuyer sur **« Préparer la langue sur ce téléphone »** avec du réseau, puis
-  resoumettre le rapport.
-- **Pas de traduction du tout sur ce téléphone** : mettre **Chrome à jour** (menu ⋮ →
-  *Mettre à jour Chrome*). Les libellés du rapport sont de toute façon traduits ; seuls les
-  commentaires saisis resteraient en français.
+- **La version traduite n'est pas complète** (commentaires restés en français) : l'écran
+  d'envoi le signale et dit combien de textes sont traduits. Sur un téléphone, les
+  commentaires ne sont traduits que si *Réglages → Traduction du rapport → service en ligne*
+  est activé, avec du réseau ; le service gratuit est limité à environ 5 000 caractères par
+  jour. Les libellés du rapport sont de toute façon traduits.
 - **L'application est restée sur l'ancienne version** (pas de nouveauté affichée) : comparer
   le n° de version de ☰ → *Mode d'emploi* avec celui annoncé par le responsable. Si le
   téléphone est en retard : rouvrir l'application **avec du réseau**, la fermer, la rouvrir

@@ -390,7 +390,7 @@
         `<w:r><w:rPr><w:rFonts w:ascii="Open Sans" w:hAnsi="Open Sans" w:cs="Open Sans"/><w:color w:val="808080"/><w:sz w:val="17"/></w:rPr><w:t xml:space="preserve">${x(traduire(l, this.langue))}</w:t></w:r></w:p>`).join('');
       const pageNum = this.numeroPage
         ? '<w:p><w:pPr><w:spacing w:before="40" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Open Sans" w:hAnsi="Open Sans" w:cs="Open Sans"/><w:color w:val="808080"/><w:sz w:val="17"/></w:rPr>' +
-          '<w:t xml:space="preserve">Page </w:t></w:r>' +
+          '<w:t xml:space="preserve">' + x(traduire('Page', this.langue)) + ' </w:t></w:r>' +
           '<w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:rFonts w:ascii="Open Sans" w:hAnsi="Open Sans" w:cs="Open Sans"/><w:color w:val="808080"/><w:sz w:val="17"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple>' +
           '<w:r><w:rPr><w:rFonts w:ascii="Open Sans" w:hAnsi="Open Sans" w:cs="Open Sans"/><w:color w:val="808080"/><w:sz w:val="17"/></w:rPr><w:t xml:space="preserve"> / </w:t></w:r>' +
           '<w:fldSimple w:instr=" NUMPAGES "><w:r><w:rPr><w:rFonts w:ascii="Open Sans" w:hAnsi="Open Sans" w:cs="Open Sans"/><w:color w:val="808080"/><w:sz w:val="17"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple>' +

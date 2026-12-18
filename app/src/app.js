@@ -31,7 +31,14 @@
 
   const Store = (function () {
     let ok = true;
-    try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); } catch (e) { ok = false; }
+    try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); } catch (e) {
+      /* Mémoire locale pleine au dernier octet : la lecture marche encore, seules les
+         écritures échouent (elles le signalent une à une). Avant, l'appli se croyait sans
+         mémoire locale et s'ouvrait vide, réglages et rapport en cours ignorés. */
+      const plein = /quota/i.test(String((e && e.name) || '') + ' ' + String((e && e.message) || '')) || (e && e.code === 22);
+      // (mémoire refusée d'emblée, vide : navigation privée de vieux navigateurs — on reste en mode aperçu)
+      try { localStorage.getItem('sav3.settings'); ok = !!plein && localStorage.length > 0; } catch (e2) { ok = false; }
+    }
     const mem = {};
     return {
       ok: ok,
@@ -92,7 +99,33 @@
         setTimeout(function () { (champ || fond.querySelector('[data-r="oui"]')).focus(); }, 30);
       });
     }
+    /* Plusieurs réponses possibles : choisir(message, [{ v, t, secondaire }]) -> Promise<v | null>
+       (null : fenêtre fermée sans répondre). */
+    function choisir(message, choix) {
+      return new Promise(function (resolve) {
+        const fond = document.createElement('div');
+        fond.className = 'dlg-fond';
+        fond.innerHTML = '<div class="dlg" role="dialog" aria-modal="true"><p class="dlg-msg"></p><div class="dlg-btns dlg-choix"></div></div>';
+        fond.querySelector('.dlg-msg').textContent = message;
+        const zone = fond.querySelector('.dlg-btns');
+        choix.forEach(function (c, k) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn' + (c.secondaire ? ' grey' : ''); b.dataset.c = String(k); b.textContent = c.t;
+          if (!k) b.dataset.r = 'oui';
+          zone.appendChild(b);
+        });
+        function fin(v) { document.removeEventListener('keydown', clavier, true); fond.remove(); resolve(v); }
+        function clavier(e) { if (e.key === 'Escape') { e.preventDefault(); fin(null); } }
+        fond.addEventListener('click', function (e) {
+          const b = e.target.closest('[data-c]');
+          if (b) fin(choix[+b.dataset.c].v); else if (e.target === fond) fin(null);
+        });
+        document.addEventListener('keydown', clavier, true);
+        document.body.appendChild(fond);
+      });
+    }
     return {
+      choisir: choisir,
       confirmer: function (message, opts) {
         opts = opts || {};
         return ouvrir(message, { ok: opts.ok || 'Confirmer', annuler: opts.annuler || 'Annuler', danger: !!opts.danger });
@@ -160,6 +193,7 @@
 
     let dbPromise = null;
     let ouverte = false;   // base réellement ouverte (et non simplement présente)
+    let panne = false;     // l'ouverture a échoué : le localStorage reste la seule mémoire
     function ouvrirDB() {
       if (!estDispo()) return Promise.resolve(null);
       if (dbPromise) return dbPromise;
@@ -180,20 +214,27 @@
             resolve(e.target.result);
           };
           req.onerror = function () {
+            panne = true;
             resolve(null);
           };
+          req.onblocked = function () { panne = true; resolve(null); };
         } catch (err) {
+          panne = true;
           resolve(null);
         }
       });
       return dbPromise;
     }
 
-    async function sauverPhoto(id, dataUrl, contexte, rapportId) {
+    /* sansCache (synchronisation) : l'image n'est pas gardée en mémoire quand la base
+       fonctionne ; sinon une première synchro de plusieurs centaines de photos les
+       laissait toutes en mémoire vive. */
+    async function sauverPhoto(id, dataUrl, contexte, rapportId, sansCache) {
       if (!id || !dataUrl) return false;
-      memPhotos.set(id, { id: id, dataUrl: dataUrl, contexte: contexte || '', rapportId: rapportId || '', maj: Date.now() });
+      const fiche = { id: id, dataUrl: dataUrl, contexte: contexte || '', rapportId: rapportId || '', maj: Date.now() };
+      if (!sansCache || memPhotos.has(id)) memPhotos.set(id, fiche);
       const db = await ouvrirDB();
-      if (!db) return true;
+      if (!db) { memPhotos.set(id, fiche); return true; }
       return new Promise(function (resolve) {
         try {
           const tx = db.transaction([STORE_PHOTOS], 'readwrite');
@@ -206,6 +247,25 @@
           });
           tx.oncomplete = function () { resolve(true); };
           tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };      // mémoire de l'appareil pleine
+        } catch (e) { resolve(false); }
+      });
+    }
+
+    /* Retire une image de la base photos : sans cela, une signature effacée ou une photo
+       de pièce supprimée revenait au lancement suivant. */
+    async function supprimerPhoto(id) {
+      if (!id) return false;
+      memPhotos.delete(id);
+      const db = await ouvrirDB();
+      if (!db) return true;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction([STORE_PHOTOS], 'readwrite');
+          tx.objectStore(STORE_PHOTOS).delete(id);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
         } catch (e) { resolve(false); }
       });
     }
@@ -238,10 +298,10 @@
 
     /* Enregistre toutes les images du rapport dans la base photos et renvoie
        l'ensemble des identifiants réellement enregistrés. */
-    async function sauverPhotosDeRapport(rapport) {
+    async function sauverPhotosDeRapport(rapport, sansCache) {
       if (!rapport) return new Set();
       const taches = [];
-      const garder = (id, dataUrl, ctx) => taches.push(sauverPhoto(id, dataUrl, ctx, rapport.id).then(ok => ok ? id : null, () => null));
+      const garder = (id, dataUrl, ctx) => taches.push(sauverPhoto(id, dataUrl, ctx, rapport.id, sansCache).then(ok => ok ? id : null, () => null));
       (rapport.evenements || []).forEach(function (ev) {
         (ev.photos || []).forEach(function (ph, idx) {
           if (ph && !ph.id) ph.id = 'p_' + (rapport.id || 'r') + '_' + (ev.id || 'e') + '_' + idx;
@@ -259,10 +319,10 @@
         if (pa.id && pa.signature) garder('sigp_' + pa.id, pa.signature, 'signatureParticipant');
       });
       if (rapport.signatureClient && rapport.signatureClient.dataUrl) {
-        sauverPhoto('sig_client_' + rapport.id, rapport.signatureClient.dataUrl, 'signatureClient', rapport.id);
+        sauverPhoto('sig_client_' + rapport.id, rapport.signatureClient.dataUrl, 'signatureClient', rapport.id, sansCache);
       }
       if (rapport.signatureTech && rapport.signatureTech.dataUrl) {
-        sauverPhoto('sig_tech_' + rapport.id, rapport.signatureTech.dataUrl, 'signatureTech', rapport.id);
+        sauverPhoto('sig_tech_' + rapport.id, rapport.signatureTech.dataUrl, 'signatureTech', rapport.id, sansCache);
       }
       const ids = await Promise.all(taches);
       return new Set(ids.filter(Boolean));
@@ -295,7 +355,8 @@
       (r.pieces || []).forEach(function (pc) {
         // une pièce sans photo est normale : on ne la compte comme « manquante » que si
         // elle en avait une (champ présent)
-        if (pc && pc.id && 'photo' in pc) out.push({ id: 'pc_' + pc.id, lire: () => pc.photo, ecrire: (v) => { pc.photo = v; } });
+        // (photo: '' = image rangée dans la base ; photo: null = pas de photo, ou photo retirée)
+        if (pc && pc.id && (pc.photo || pc.photo === '')) out.push({ id: 'pc_' + pc.id, lire: () => pc.photo, ecrire: (v) => { pc.photo = v; } });
       });
       // signatures des participants à une formation (émargement) : celles recueillies
       participantsDe(r).forEach(function (pa) {
@@ -318,15 +379,19 @@
       });
     }
 
-    async function sauverRapport(rapport) {
+    /* opts.leger (synchronisation) : seules les images présentes dans `rapport` sont
+       écrites ; celles déjà rangées dans la base photos n'y sont ni relues ni réécrites. */
+    async function sauverRapport(rapport, opts) {
       if (!rapport || !rapport.id) return false;
+      const modeLeger = !!(opts && opts.leger);
       // Identifiants des photos attribués AVANT la copie : la copie enregistrée et la
       // base photos partagent ainsi les mêmes clés (avant, la copie partait sans id).
       attribuerIds(rapport);
       const copie = JSON.parse(JSON.stringify(rapport));
-      memRapports.set(rapport.id, copie);
+      if (!modeLeger) memRapports.set(rapport.id, copie);
       const db = await ouvrirDB();
-      if (!db) { await sauverPhotosDeRapport(copie); return true; }
+      if (!db) { memRapports.set(rapport.id, copie); await sauverPhotosDeRapport(copie); return true; }
+      if (modeLeger) memRapports.delete(rapport.id);
       // Garde-fou : une image absente de la copie (version « allégée » du localStorage,
       // sauvegarde incomplète…) est reprise de la base photos ou de l'enregistrement
       // existant, au lieu d'écraser l'image déjà conservée.
@@ -337,11 +402,11 @@
         if (ancien) emplacementsImages(ancien).forEach(e => { if (e.id && e.lire()) parId[e.id] = e.lire(); });
         for (const e of manquants) {
           let v = e.id ? parId[e.id] : null;
-          if (!v && e.id) v = await getPhoto(e.id);
+          if (!v && e.id && !modeLeger) v = await getPhoto(e.id);
           if (v) e.ecrire(v);
         }
       }
-      const enregistrees = await sauverPhotosDeRapport(copie);
+      const enregistrees = await sauverPhotosDeRapport(copie, modeLeger);
       const leger = alleger(copie, enregistrees);
       return new Promise(function (resolve) {
         try {
@@ -349,6 +414,7 @@
           tx.objectStore(STORE_RAPPORTS).put(leger);
           tx.oncomplete = function () { resolve(true); };
           tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
         } catch (e) { resolve(false); }
       });
     }
@@ -419,6 +485,58 @@
       return liste;
     }
 
+    /* Enregistrements tels qu'ils sont rangés : légers, les images restent dans la base
+       photos. La synchronisation ne charge ainsi que les images à transmettre. */
+    async function rapportsLegers() {
+      let liste = [];
+      const db = await ouvrirDB();
+      if (db) {
+        liste = await new Promise(function (resolve) {
+          try {
+            const req = db.transaction([STORE_RAPPORTS], 'readonly').objectStore(STORE_RAPPORTS).getAll();
+            req.onsuccess = function () { resolve(req.result || []); };
+            req.onerror = function () { resolve([]); };
+          } catch (e) { resolve([]); }
+        });
+      }
+      if (!liste || !liste.length) liste = Array.from(memRapports.values()).map(r => JSON.parse(JSON.stringify(r)));
+      return liste;
+    }
+
+    /* Identifiants des images présentes dans la base photos (sans les charger). */
+    async function clesPhotos() {
+      const cles = new Set(memPhotos.keys());
+      const db = await ouvrirDB();
+      if (!db) return cles;
+      const liste = await new Promise(function (resolve) {
+        try {
+          const req = db.transaction([STORE_PHOTOS], 'readonly').objectStore(STORE_PHOTOS).getAllKeys();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror = function () { resolve([]); };
+        } catch (e) { resolve([]); }
+      });
+      liste.forEach(function (k) { cles.add(k); });
+      return cles;
+    }
+
+    /* Lit une image sans la garder en mémoire (getPhoto, lui, la met en cache). */
+    async function lirePhoto(id) {
+      if (!id) return null;
+      const db = await ouvrirDB();
+      if (db) {
+        const v = await new Promise(function (resolve) {
+          try {
+            const req = db.transaction([STORE_PHOTOS], 'readonly').objectStore(STORE_PHOTOS).get(id);
+            req.onsuccess = function () { resolve(req.result && req.result.dataUrl ? req.result.dataUrl : null); };
+            req.onerror = function () { resolve(null); };
+          } catch (e) { resolve(null); }
+        });
+        if (v) return v;
+      }
+      const m = memPhotos.get(id);
+      return m ? (typeof m === 'string' ? m : (m.dataUrl || null)) : null;
+    }
+
     /* Supprime le rapport ET ses photos (sinon la base photos grossit indéfiniment). */
     async function supprimerRapport(id) {
       if (!id) return false;
@@ -473,7 +591,8 @@
         client: { nom: (r.client && r.client.nom) || '' },
         machine: { designation: (r.machine && r.machine.designation) || '' },
         nbEvenements: (r.evenements || []).length, nbPhotos: nbPhotos, perdues: perdues,
-        vierge: !(r.evenements || []).length && !(r.client && r.client.nom) && !(r.chrono && r.chrono.debut)
+        // même règle que partout ailleurs : un rapport sans client mais avec du contenu n'est pas « vierge »
+        vierge: rapportVierge(r)
       };
     }
 
@@ -535,7 +654,8 @@
       }
       // 3. Photos des pièces
       for (const pc of (rapport.pieces || [])) {
-        if (pc && pc.id && (!pc.photo || pc.photo === '')) {
+        // seulement une photo rangée dans la base (''), jamais une photo retirée (null)
+        if (pc && pc.id && pc.photo === '') {
           const u = await getPhoto('pc_' + pc.id);
           if (u) pc.photo = u;
         }
@@ -547,11 +667,12 @@
           if (u) pa.signature = u;
         }
       }
-      if (rapport.signatureClient && (!rapport.signatureClient.dataUrl || rapport.signatureClient.dataUrl === '')) {
+      // une signature n'est reprise que si elle a été recueillie (date) : effacée, elle le reste
+      if (rapport.signatureClient && rapport.signatureClient.date && !rapport.signatureClient.dataUrl) {
         const u = await getPhoto('sig_client_' + rapport.id);
         if (u) rapport.signatureClient.dataUrl = u;
       }
-      if (rapport.signatureTech && (!rapport.signatureTech.dataUrl || rapport.signatureTech.dataUrl === '')) {
+      if (rapport.signatureTech && rapport.signatureTech.date && !rapport.signatureTech.dataUrl) {
         const u = await getPhoto('sig_tech_' + rapport.id);
         if (u) rapport.signatureTech.dataUrl = u;
       }
@@ -561,9 +682,12 @@
     return {
       disponible: estDispo,
       estOuverte: function () { return ouverte; },
+      horsService: function () { return !estDispo() || panne; },
+      supprimerPhoto,
       sauverRapport,
       getRapport,
       tousLesRapports,
+      rapportsLegers, clesPhotos, lirePhoto,
       supprimerRapport,
       sauverPhoto,
       getPhoto,
@@ -627,6 +751,9 @@
     iconeApp: 'opt1',
     role: 'technicien',            // 'technicien' ou 'rsav' (responsable SAV)
     correcteur: { enLigne: false },  // correcteur complet LanguageTool (texte envoyé en ligne) : à activer
+    /* Traduction des commentaires par un service en ligne (MyMemory) quand l'appareil n'a pas
+       de traducteur intégré : désactivée tant que l'utilisateur ne l'a pas choisie. */
+    traduction: { enLigne: false },
     lienApp: ''                    // adresse de l'application pour les liens des fiches (vide = celle-ci)
   };
 
@@ -640,7 +767,12 @@
     return out;
   }
 
-  let S = fusion(settingsDefaut, Store.get(K.settings, {}));
+  /* Une copie neuve des réglages par défaut : S n'en partage jamais un objet ni une liste. Avant,
+     sur un appareil neuf (ou pour un réglage apporté par une nouvelle version), modifier un
+     réglage modifiait aussi sa valeur « par défaut » jusqu'à la réouverture de l'application :
+     la synchro prenait alors un réglage saisi pour un réglage jamais renseigné. */
+  const defautsNeufs = () => JSON.parse(JSON.stringify(settingsDefaut));
+  let S = fusion(defautsNeufs(), Store.get(K.settings, {}));
   /* Migrations ponctuelles des réglages : chacune ne s'exécute qu'UNE fois par téléphone
      (drapeau S.migrations). Avant, elles tournaient à chaque ouverture : un corps de mail
      personnalisé contenant « Cordialement » était effacé, et un e-mail SAV vidé exprès
@@ -755,14 +887,15 @@
       .replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase();
     return initiale(t.prenom) + initiale(t.nom);
   }
-  function debutNumero() {
-    const d = new Date();
+  /* jour : date du rapport (AAAA-MM-JJ) ; sans elle, aujourd'hui. */
+  function debutNumero(jour) {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(String(jour || '')) ? new Date(jour + 'T12:00:00') : new Date();
     const base = d.getFullYear().toString().slice(2) + pad2(d.getMonth() + 1) + pad2(d.getDate());
     const code = codeTechnicien();
     return (S.numeroPrefixe ? S.numeroPrefixe.replace(/[-\s]+$/, '') + '-' : '') + (code ? code + '-' : '') + base + '-';
   }
-  function numeroSuggere(exclureId) {
-    const debut = debutNumero();
+  function numeroSuggere(exclureId, jour) {
+    const debut = debutNumero(jour);
     /* Numéro suivant = plus grand numéro déjà utilisé aujourd'hui avec ce début, + 1. */
     let max = 0;
     Store.get(K.rapports, []).forEach(r => {
@@ -875,16 +1008,23 @@
     (async function initialiserStockage() {
       try {
         if (R && R.id) {
-          const avant = (R.evenements || []).reduce((acc, e) => acc + (e.photos || []).filter(p => p && p.dataUrl).length, 0);
-          await RapportDB.restaurerPhotos(R);
-          const apres = (R.evenements || []).reduce((acc, e) => acc + (e.photos || []).filter(p => p && p.dataUrl).length, 0);
-          if (apres > avant) {
-            Store.set(K.rapport, R);
+          /* La base fait foi quand elle est plus récente que la copie du localStorage (cas
+             d'une écriture locale refusée, mémoire pleine). Avant, la copie locale, même
+             ancienne, était réécrite par-dessus l'enregistrement complet de la base. */
+          const enBase = await RapportDB.getRapport(R.id);
+          if (enBase && !dirty && String(enBase.maj || '') > String(R.maj || '')) {
+            R = fusion(nouvelleIntervention(), enBase);
+            Store.set(K.rapport, baseImages() ? copieCourante(R) : R);
             if (typeof rendreTout === 'function') rendreTout();
+          } else {
+            const compter = () => RapportDB.emplacementsImages(R).filter(e => e.lire()).length;
+            const avant = compter();
+            await RapportDB.restaurerPhotos(R);
+            if (compter() > avant && typeof rendreTout === 'function') rendreTout();
+            // Un rapport vierge (jamais modifié) n'est pas enregistré : évite les rapports
+            // fantômes vides avec un numéro en double au premier lancement.
+            if (!rapportVierge(R)) await RapportDB.sauverRapport(R);
           }
-          // Un rapport vierge (jamais modifié) n'est pas enregistré : évite les rapports
-          // fantômes vides avec un numéro en double au premier lancement.
-          if (!rapportVierge(R)) await RapportDB.sauverRapport(R);
         }
         const liste = Store.get(K.rapports, []);
         const presents = await RapportDB.idsRapports();
@@ -906,6 +1046,7 @@
   function rapportVierge(r) {
     return !!r && !(r.evenements || []).length && !(r.photosLibres || []).length && !(r.pieces || []).length
       && !(r.client && r.client.nom) && !(r.chrono && r.chrono.debut) && !(r.jours || []).length && !r.objet && !r.actions && !r.aPrevoir
+      && !String(r.resumeTechnicien || '').trim() && !String(r.noteInterne || '').trim() && !(r.trajet && r.trajet.actif)
       && !(r.signatureClient && r.signatureClient.dataUrl)
       && !(r.envoi && (r.envoi.nom || r.envoi.email || r.envoi.consignes || r.envoi.copies || (r.envoi.equipe || []).length))
       && !String(r.numeroIntervention || '').trim();
@@ -955,21 +1096,68 @@
     }));
     return c;
   }
+  /* Copie du rapport EN COURS pour le localStorage : plus aucune photo (évènements, photos
+     complémentaires, pièces, émargement). Logo et signatures du rapport restent, ils sont
+     petits et servent dès l'ouverture. Les images sont dans la base IndexedDB.
+     Avant, les photos de pièces restaient dans cette copie et dans celle de l'historique :
+     une vingtaine suffisait à remplir les 5 Mo du localStorage, le rapport en cours n'y
+     était plus écrit et le lancement suivant repartait d'une version ancienne. */
+  function copieCourante(r) {
+    const c = sansPhotos(r);
+    c.pieces = (c.pieces || []).map(pc => (pc && pc.photo) ? Object.assign({}, pc, { photo: '' }) : pc);
+    return c;
+  }
+  /* Copie pour la liste de l'historique : en plus, sans logo ni image de signature
+     (la date de signature reste, l'image est reprise de la base à la réouverture). */
+  function copieHistorique(r) {
+    const c = copieCourante(r);
+    if (c.client && c.client.logo) c.client = Object.assign({}, c.client, { logo: '' });
+    if (c.signatureClient && c.signatureClient.dataUrl && c.signatureClient.date) c.signatureClient = Object.assign({}, c.signatureClient, { dataUrl: '' });
+    if (c.signatureTech && c.signatureTech.dataUrl && c.signatureTech.date) c.signatureTech = Object.assign({}, c.signatureTech, { dataUrl: '' });
+    return c;
+  }
+  /* La base IndexedDB garde-t-elle les images ? Sinon (navigation privée, base refusée),
+     le localStorage reste la seule mémoire et les copies y sont complètes. */
+  function baseImages() {
+    return typeof RapportDB !== 'undefined' && RapportDB.disponible() && !RapportDB.horsService();
+  }
+  /* Rapport en cours (ou fiche du responsable SAV) dans le localStorage. */
+  function ecrireRapportLocal() {
+    if (RSAV || !baseImages()) return Store.set(K.rapport, R) || Store.set(K.rapport, copieCourante(R));
+    return Store.set(K.rapport, copieCourante(R));
+  }
   function ecrireHistoriqueLocal(liste) {
-    const base = typeof RapportDB !== 'undefined' && RapportDB.estOuverte && RapportDB.estOuverte();
-    return Store.set(K.rapports, base ? liste.map(sansPhotos) : liste);
+    if (!baseImages()) return Store.set(K.rapports, liste) || Store.set(K.rapports, liste.map(copieHistorique));
+    return Store.set(K.rapports, liste.map(copieHistorique));
+  }
+  /* Avertissement quand un enregistrement échoue (au plus un par minute). */
+  let derniereAlerteMemoire = 0;
+  function alerteMemoire(message) {
+    if (Date.now() - derniereAlerteMemoire < 60000) return;
+    derniereAlerteMemoire = Date.now();
+    Dialogue.informer(message + '\n\nFaites maintenant : Menu → « Exporter la sauvegarde », puis le ménage des anciens rapports.');
   }
 
+  /* Fiches préparées gardées sur l'appareil du responsable SAV. Au-delà, les plus anciennes
+     quittent la liste : c'est dit (avant : coupure à 80, sans un mot). */
+  const MAX_FICHES = 200;
+  let limiteFichesDite = false;
+  function direLimiteFiches() {
+    if (limiteFichesDite) return;
+    limiteFichesDite = true;
+    Dialogue.informer('Plus de ' + MAX_FICHES + ' fiches préparées : les plus anciennes ne sont plus gardées sur cet appareil.\n\n' +
+      'Pour ne rien perdre : Menu → « Exporter la sauvegarde », puis supprimez les fiches des interventions terminées.');
+  }
   function sauver(silencieux) {
     synchroniserEntites();
     marquerModification(R);
 
     if (RSAV) {
       // fiche en préparation + liste des fiches préparées (pas de photos, localStorage suffit)
-      const ok = Store.set(K.rapport, R);
+      const ok = ecrireRapportLocal();
       const liste = Store.get(K.rapports, []).filter(x => x && x.id !== R.id);
       if (!rapportVierge(R)) liste.unshift(JSON.parse(JSON.stringify(R)));
-      if (liste.length > 80) liste.length = 80;
+      if (liste.length > MAX_FICHES) { liste.length = MAX_FICHES; direLimiteFiches(); }
       let okListe = Store.set(K.rapports, liste);
       if (!okListe) {
         // mémoire pleine : logos retirés (ils ne voyagent pas dans les fiches), puis les plus anciennes
@@ -982,66 +1170,35 @@
       return ok && okListe;
     }
 
-    // 1. Persistance intégrale dans IndexedDB (aucun quota de 5 Mo, 100 % des photos conservées)
-    if (typeof RapportDB !== 'undefined') {
-      RapportDB.sauverRapport(R);
-    }
+    // 1. Enregistrement complet dans la base IndexedDB (rapport + toutes les images)
+    const base = baseImages();
+    const enBase = base ? RapportDB.sauverRapport(R).catch(() => false) : Promise.resolve(false);
 
-    // 2. Persistance du rapport actif dans localStorage
-    let ok = Store.set(K.rapport, R);
-    if (!ok) {
-      // Si R dépasse le quota localStorage (5 Mo), on enregistre une version légère dans localStorage
-      // tandis qu'IndexedDB conserve 100 % des photos
-      const rLeger = JSON.parse(JSON.stringify(R));
-      rLeger.evenements = (rLeger.evenements || []).map(e => Object.assign({}, e, {
-        photos: (e.photos || []).map(p => ({ id: p.id, legende: p.legende || '', annotations: p.annotations || [], dataUrl: '' }))
-      }));
-      rLeger.photosLibres = (rLeger.photosLibres || []).map(p => ({
-        id: p.id, legende: p.legende || '', annotations: p.annotations || [], dataUrl: ''
-      }));
-      ok = Store.set(K.rapport, rLeger);
-    }
+    // 2. Rapport en cours dans le localStorage : copie sans photos quand la base les garde
+    let ok = Store.set(K.rapport, base ? copieCourante(R) : R);
+    if (!ok && !base) ok = Store.set(K.rapport, copieCourante(R));
 
-    // 3. Mise à jour de la liste d'historique
+    // 3. Liste de l'historique (40 rapports au plus), sans aucune image
     const liste = Store.get(K.rapports, []);
     const i = liste.findIndex(x => x.id === R.id);
     if (i >= 0) liste[i] = R; else liste.unshift(R);
     if (liste.length > 40) liste.length = 40;
-
     let ok2 = ecrireHistoriqueLocal(liste);
-    if (!ok2) {
-      // Si le localStorage sature (quota 5 Mo dépassé), on allège la copie de secours du localStorage
-      // tout en conservant les identifiants et métadonnées de photos.
-      // RapportDB conserve 100 % des photos en haute résolution dans IndexedDB.
-      const listeCondensee = liste.map(r => {
-        if (r.id === R.id) return r;
-        const c = JSON.parse(JSON.stringify(r));
-        c.evenements = (c.evenements || []).map(e => Object.assign({}, e, {
-          photos: (e.photos || []).map(p => ({ id: p.id, legende: p.legende || '', annotations: p.annotations || [], dataUrl: '' }))
-        }));
-        c.photosLibres = (c.photosLibres || []).map(p => ({
-          id: p.id, legende: p.legende || '', annotations: p.annotations || [], dataUrl: ''
-        }));
-        return c;
-      });
-      ok2 = Store.set(K.rapports, listeCondensee);
-      if (!ok2) {
-        const listeUltra = listeCondensee.map(r => {
-          const c = JSON.parse(JSON.stringify(r));
-          c.evenements = (c.evenements || []).map(e => Object.assign({}, e, {
-            photos: (e.photos || []).map(p => ({ id: p.id, legende: p.legende || '', annotations: p.annotations || [], dataUrl: '' }))
-          }));
-          c.photosLibres = (c.photosLibres || []).map(p => ({
-            id: p.id, legende: p.legende || '', annotations: p.annotations || [], dataUrl: ''
-          }));
-          return c;
-        });
-        ok2 = Store.set(K.rapports, listeUltra);
-      }
+    if (!ok2 || !ok) {
+      // localStorage plein malgré tout : la liste est réduite au strict nécessaire, puis le
+      // rapport en cours est réécrit dans la place libérée
+      ok2 = Store.set(K.rapports, liste.map(r => { const c = copieHistorique(r); (c.evenements || []).forEach(e => { e.photos = []; }); c.photosLibres = []; return c; }));
+      if (!ok) ok = Store.set(K.rapport, copieCourante(R));
     }
 
-    if (!ok && (!RapportDB || !RapportDB.disponible())) {
+    // 4. Un enregistrement qui échoue se dit, il ne se devine pas
+    enBase.then((okBase) => {
+      if (base && !okBase && !ok) alerteMemoire('Le rapport n\'a pas pu être enregistré : la mémoire de l\'appareil est pleine. Ce qui est saisi maintenant serait perdu à la fermeture.');
+      else if (base && !okBase) alerteMemoire('Les photos n\'ont pas pu être enregistrées : la mémoire de l\'appareil est pleine.');
+    });
+    if (!ok && !base) {
       if (!silencieux) toast('Mémoire pleine : exportez la sauvegarde (Menu)', 5000);
+      alerteMemoire('Le rapport n\'a pas pu être enregistré : la mémoire de l\'appareil est pleine.');
       return false;
     }
     dirty = false;
@@ -1097,12 +1254,39 @@
     return !!(c && c.debut && !c.fin && !c.enPause && !c.nuit && dateLocale(c.debut) !== dateLocale());
   }
 
+  /* Le rapport est daté du jour passé sur site, pas du jour où il a été préparé (client
+     saisi ou fiche reçue quelques jours avant) : au premier démarrage du chrono, la date de
+     l'intervention, « Fait le » et le numéro automatique (qui porte la date) passent au jour même. */
+  function daterDuJour() {
+    const jour = todayISO();
+    let change = false;
+    if (R.date !== jour) {
+      R.date = jour;
+      const fige = R.statut === 'transmis' || !!(R.signatureClient && R.signatureClient.dataUrl);
+      if (R.numeroAuto && !fige && String(R.numero || '').indexOf(debutNumero()) !== 0) R.numero = numeroSuggere(R.id);
+      change = true;
+    }
+    if (R.faitLeAuto !== false && R.faitLe !== jour) { R.faitLe = jour; change = true; }
+    return change;
+  }
+  /* « Travaux terminés » n'est plus mis à « Oui » d'office à l'arrêt du chrono : la question
+     est posée, et la ligne ne s'imprime que si une réponse a été donnée. */
+  const CHOIX_TERMINES = [{ v: 'Oui', t: 'Oui' }, { v: 'Partiellement', t: 'Partiellement' }, { v: 'Non', t: 'Non' }];
+  function demanderTravauxTermines() {
+    if (R.travauxTermines) return Promise.resolve(R.travauxTermines);
+    return Dialogue.choisir('Travaux terminés ?', CHOIX_TERMINES.concat([{ v: '', t: 'Plus tard', secondaire: true }])).then(v => {
+      if (v) { R.travauxTermines = v; planifier(); const c = document.querySelector('[data-k="travauxTermines"]'); if (c) c.value = v; }
+      return v;
+    });
+  }
   function demarrerChrono() {
+    const premier = !(R.jours || []).length;
     R.chrono.debut = new Date().toISOString();
     R.chrono.fin = null; R.chrono.pauses = []; R.chrono.enPause = false; R.chrono.debutPause = null;
     R.statut = 'en cours';
-    if (!R.date || (R.fiche && !(R.jours || []).length)) R.date = todayISO();   // fiche : date prévue → jour réel
-    planifier(); rendreChrono(); sauver(true);
+    const redate = premier && daterDuJour();
+    planifier(); sauver(true);
+    if (redate) rendreTout(); else rendreChrono();      // date et numéro affichés suivent
     toast('Intervention démarrée à ' + Report.heureFr(R.chrono.debut));
   }
   function basculerPause() {
@@ -1148,8 +1332,10 @@
       toast('Intervention terminée — ' + Report.formatDuree(duree()) + ' sur site');
     }
     R.statut = R.signatureClient.dataUrl ? 'signé' : 'terminé';
-    R.travauxTermines = R.travauxTermines || 'Oui';
+    if (R.faitLeAuto !== false) R.faitLe = todayISO();
     planifier(); rendreChrono();
+    // fin de l'intervention (pas d'une journée parmi d'autres) : la question est posée
+    if (c.fin) demanderTravauxTermines();
   }
   /* Pause saisie à la main pour une journée unique (« Ajuster les heures ») : si elle
      diffère de ce que le chrono a noté, elle remplace les pauses notées par une seule,
@@ -1596,6 +1782,14 @@
         <p class="hint" style="margin-top:8px">Ajout d'une pièce : bouton « Ajouter une pièce » en bas de l'écran.</p>
       </div>
 
+      <div class="card" id="cardPhotosLibres">
+        <h2>Photos complémentaires
+          ${(R.photosLibres || []).length ? `<span class="pill">${R.photosLibres.length} photo${R.photosLibres.length > 1 ? 's' : ''}</span>` : ''}
+        </h2>
+        <p class="hint">Photos qui ne sont pas rattachées à un évènement (vue d'ensemble, plaque de la machine…). Elles sont imprimées à la fin du rapport.</p>
+        <button class="btn ghost wide" data-a="photos-libres">${(ICO.camera && ICO.camera(18)) || ''} ${(R.photosLibres || []).length ? 'Voir ou ajouter des photos' : 'Ajouter des photos'}</button>
+      </div>
+
       <div class="card" id="cardTrajet">
         <h2>Temps de route &amp; Déplacement
           ${(tr && tr.actif) ? `<span class="pill" style="background:#e0f2fe;color:#0369a1">${tr.totalRoute.texte}</span>` : ''}
@@ -1910,6 +2104,7 @@
           p.denomination = denom;
           p.reference = ref;
           p.quantite = qte;
+          if (p.photo && !photoEnCours && typeof RapportDB !== 'undefined') RapportDB.supprimerPhoto('pc_' + p.id);
           p.photo = photoEnCours || null;
           p.machineId = machIdChoisi;
           p.machineSerie = machSerieChoisie;
@@ -2253,6 +2448,10 @@
   /* ===================== Client & machine ============================= */
   function feuilleClient() {
     synchroniserEntites();
+    /* Le client tel qu'il est à l'ouverture (puis juste après un choix dans la liste) : à la
+       fermeture, seul ce qui a été saisi entre-temps va dans l'annuaire. */
+    let clientAvant = JSON.parse(JSON.stringify(R.client || {}));
+    const retenirClient = () => { if (Clients.retenirSaisie(R.client, clientAvant)) clientAvant = JSON.parse(JSON.stringify(R.client || {})); };
     const f = (k, label, opt) => {
       opt = opt || {};
       const val = getPath(R, k) || '';
@@ -2340,8 +2539,8 @@
             ${I18N.langues.map(l => `<option value="${l.code}" ${R.langue.code === l.code ? 'selected' : ''}>${l.nom} — ${l.natif}</option>`).join('')}
           </select>
         </div>
-        <div class="btnrow" id="langPretBloc" ${R.langue.active && !RSAV ? '' : 'hidden'}>
-          <button class="btn grey" type="button" id="langPret">Préparer la langue sur ce téléphone</button>
+        <div class="btnrow" id="langPretBloc" ${R.langue.active && !RSAV && Traduction.integre() ? '' : 'hidden'}>
+          <button class="btn grey" type="button" id="langPret">Préparer la langue sur cet appareil</button>
         </div>
         <p class="small" id="langResume">${texteLangue(R)}</p>
         ${RSAV ? '' : `<p class="small" id="langEtat">${texteEtatTraduction()}</p>`}
@@ -2544,7 +2743,7 @@
           }
           return;
         }
-        if (ev.target.closest('[data-a="ok"], [data-a="fermer"]')) Clients.retenir(R.client);
+        if (ev.target.closest('[data-a="ok"], [data-a="fermer"]')) retenirClient();
       });
 
       /* ---------- Rapport bilingue (langue du client) ------------------- */
@@ -2561,7 +2760,7 @@
         const choix = $('#langChoix', panneau);
         if (choix) choix.hidden = !R.langue.active;
         const blocPret = $('#langPretBloc', panneau);
-        if (blocPret) blocPret.hidden = !R.langue.active || RSAV;
+        if (blocPret) blocPret.hidden = !R.langue.active || RSAV || !Traduction.integre();   // rien à préparer sans traducteur intégré
         const zoneEtat = $('#langEtat', panneau);
         const btn = $('#langPret', panneau);
         if (zoneEtat && (!btn || !btn.disabled)) zoneEtat.textContent = texteEtatTraduction();
@@ -2569,7 +2768,12 @@
         if (resume) resume.textContent = texteLangue(R);
         if (R.langue.active) {
           R.client.langue = R.langue.code;      // retenu pour ce client
-          if (R.client.nom) Clients.retenir(R.client);
+          if (R.client.nom) {
+            // (seule la langue : le reste de la fiche d'annuaire n'est pas réécrit par le rapport)
+            if (Clients.connu(R.client.nom)) Clients.retenir({ nom: R.client.nom, langue: R.client.langue });
+            else Clients.retenir(R.client);
+            clientAvant.langue = R.client.langue;
+          }
         }
         Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = '';
         planifier(); rendreEntete(); rendreTout();
@@ -2585,7 +2789,8 @@
         const dire = (t) => { if (zone) zone.textContent = t; };
         const l = I18N.langue(R.langue.code);
         const nom = l ? l.natif : R.langue.code;
-        if (!Traduction.utilisable()) { dire(texteEtatTraduction()); return; }
+        // rien à préparer sans traducteur intégré : le texte dit ce qui se passera vraiment
+        if (!Traduction.integre()) { dire(texteEtatTraduction()); return; }
         btnPret.disabled = true;
         dire('Préparation de la langue ' + nom + '…');
         let res;
@@ -2598,7 +2803,7 @@
         } catch (e) { res = { ok: false, motif: 'refus' }; }
         btnPret.disabled = false;
         if (res.ok) {
-          dire('Langue ' + nom + ' prête sur ce téléphone : la traduction fonctionnera même sans réseau.');
+          dire('Langue ' + nom + ' prête sur cet appareil : la traduction fonctionnera même sans réseau.');
         } else if (res.motif === 'modele') {
           dire('Téléchargement impossible : ce téléphone n\'a pas de réseau pour le moment. À refaire une fois connecté (bureau, Wi-Fi de l\'atelier) — le rapport reste envoyable en attendant.');
         } else if (res.motif === 'refus') {
@@ -2619,7 +2824,7 @@
           feuilleSMSArrivee();
           return;
         }
-        if (ev.target.closest('[data-a="ok"], [data-a="fermer"]')) Clients.retenir(R.client);
+        if (ev.target.closest('[data-a="ok"], [data-a="fermer"]')) retenirClient();
       });
 
       /* ---------- Autocomplétion de la liste clients ---------- */
@@ -2656,6 +2861,7 @@
         R.client.numeroClient = c.numeroClient || '';
         R.client.noteContacts = c.autresContacts || '';
         R.client.langue = c.langue || '';
+        clientAvant = JSON.parse(JSON.stringify(R.client));   // ce que l'annuaire sait déjà : rien à y réécrire
         /* Langue déjà utilisée chez ce client : proposée d'office (l'option
            reste à cocher par le technicien, elle n'est jamais activée seule). */
         if (c.langue) {
@@ -2758,8 +2964,8 @@
           <div class="field"><label>Nom du signataire</label><input type="text" id="sigNom" autocomplete="off" value="${esc(R.signatureClient.nom || R.client.contact || '')}"></div>
           <div class="field"><label>Fonction</label><input type="text" id="sigFonction" autocomplete="off" value="${esc(R.signatureClient.fonction || R.client.fonction || '')}"></div>
         </div>
-        <div class="agreement"><input type="checkbox" id="sigAccord">
-          <label for="sigAccord">${esc(S.impression.mentionClient)}</label></div>
+        <div class="agreement" id="sigAccordBloc"><input type="checkbox" id="sigAccord">
+          <label for="sigAccord">${esc(Report.mentionClient(S))}</label></div>
         <div class="sigwrap" style="background:#ffffff !important; background-color:#ffffff !important; color-scheme:light !important;">
           <canvas id="sigCanvas" style="background:#ffffff !important; background-color:#ffffff !important; color-scheme:light !important; touch-action:none;"></canvas>
           <div class="ph" id="sigPh" style="color:#64748b; font-weight:600;">${(ICO.signature && ICO.signature(18)) || ''} Le client signe ici, du doigt</div>
@@ -2776,7 +2982,8 @@
       overlay.querySelector('.sigwrap').classList.toggle('signed', aEncre);
     });
     if (R.signatureClient.dataUrl) pad.load(R.signatureClient.dataUrl);
-    if (R.signatureClient.dataUrl) $('#sigAccord', overlay).checked = true;
+    if (R.signatureClient.dataUrl) $('#sigAccord', overlay).checked = R.signatureClient.accord !== false;
+    $('#sigAccord', overlay).addEventListener('change', () => $('#sigAccordBloc', overlay).classList.remove('a-cocher'));
 
     overlay.addEventListener('click', (e) => {
       const b = e.target.closest('[data-a]');
@@ -2785,6 +2992,15 @@
       else if (b.dataset.a === 'effacer') pad.clear();
       else if (b.dataset.a === 'valider') {
         if (!pad.hasInk) { toast('La signature est vide'); return; }
+        /* La phrase d'accord est imprimée au-dessus de la signature : elle doit avoir été
+           acceptée. Avant, on validait sans cocher la case et la phrase s'imprimait quand même. */
+        if (!$('#sigAccord', overlay).checked) {
+          const bloc = $('#sigAccordBloc', overlay);
+          bloc.classList.add('a-cocher');
+          bloc.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          toast('Le client doit cocher la case d\'accord avant de signer', 3800);
+          return;
+        }
         R.signatureClient.dataUrl = pad.dataUrl();
         R.signatureClient.nom = $('#sigNom', overlay).value;
         R.signatureClient.fonction = $('#sigFonction', overlay).value;
@@ -3072,8 +3288,15 @@
   const Cache = { pdf: null, docx: null, clePdf: '', cleDocx: '', cleTrad: '' };
   function cleCache(rapport, langue) {
     rapport = rapport || R;
+    /* Le fichier déjà produit n'est repris que si rien de ce qui s'imprime n'a changé : le
+       rapport, les réglages (« Mes informations », société, modèle…) et, pour une version
+       traduite, les textes traduits. Avant, un PDF fait avant une correction de « Mes
+       informations » ou avant une traduction réussie était resservi tel quel. */
+    const reglages = (Store.get('sav3.reglagesMaj', null) || {}).empreinte || '';
+    const textes = (langue && langue !== 'fr' && typeof Traduction !== 'undefined')
+      ? empreinteTexte(JSON.stringify(Traduction.champs(rapport).map(t => t.texte))) : '';
     return JSON.stringify([rapport.id, rapport.maj, (S.canevas && S.canevas.nom) || '', langue || 'fr',
-      (S.impression && S.impression.miseEnPageEvenements) || 'compacte']);
+      (S.impression && S.impression.miseEnPageEvenements) || 'compacte', reglages, textes]);
   }
   /* Génère le PDF : français par défaut, ou dans la langue demandée
      (suffixe : nom de fichier « …_EN.pdf » quand les deux langues cohabitent). */
@@ -3174,11 +3397,8 @@
       zone.innerHTML = '<p class="hint">Mise en page en cours…</p>';
       $('#apInfo', panneau).textContent = "Préparation de l'aperçu…";
 
-      /* Correction automatique du français avant mise en page et traduction */
-      if (typeof CorrecteurFR !== 'undefined' && CorrecteurFR.corrigerRapport) {
-        CorrecteurFR.corrigerRapport(R);
-        planifier();
-      }
+      /* Les textes sont mis en page tels que le technicien les a écrits : aucune correction
+         n'est appliquée d'office (le bouton « Corriger » propose, le technicien décide). */
 
       let rapport = R, langue = langueAffichee;
       /* Version traduite : traduction (ou repli annoncé) avant la mise en page. */
@@ -3238,13 +3458,17 @@
     }
     const l = I18N.langue(r.langue.code);
     return 'Deux rapports sont créés : un en français et un en ' + (l ? l.natif : '?') +
-      " (libellés et commentaires traduits). Numéro, dates et heures sont identiques sur les deux, et le français reste la version de référence.";
+      ". Numéro, dates et heures sont identiques sur les deux, et le français reste la version de référence. Les libellés sont toujours traduits ; pour les commentaires saisis, voir ci-dessous.";
   }
   function texteEtatTraduction() {
-    if (!Traduction.utilisable()) {
-      return "Sur ce téléphone, la traduction automatique n'est pas disponible : les libellés du rapport seront traduits, mais les commentaires saisis resteront en français.";
+    Traduction.configurer(S.traduction);
+    if (Traduction.integre()) {
+      return "Commentaires traduits par cet appareil (traducteur intégré de Chrome) : rien n'est envoyé à l'extérieur, et cela marche hors connexion une fois la langue téléchargée (une seule fois). La version traduite peut être relue dans l'aperçu avant l'envoi.";
     }
-    return "Traduction faite par le téléphone : gratuit, et hors connexion une fois la langue téléchargée (une seule fois). La version traduite peut être relue dans l'aperçu avant l'envoi.";
+    if (Traduction.enLigne) {
+      return "Commentaires traduits par le service en ligne MyMemory (réglage activé) : il faut du réseau au moment de l'aperçu ou de la soumission, et les textes saisis lui sont envoyés. L'application indique combien de textes ont été traduits ; les autres restent en français.";
+    }
+    return "Sur cet appareil, seuls les libellés du rapport sont traduits : les commentaires saisis restent en français. Pour les traduire, cochez « Traduire les commentaires par un service en ligne » dans les Réglages, carte « Traduction du rapport » (les textes sont alors envoyés à un service extérieur).";
   }
 
   /* Traduit le rapport si l'option est active. Renvoie :
@@ -3255,23 +3479,50 @@
     if (!R.langue || !R.langue.active || !R.langue.code) return { actif: false };
     const code = R.langue.code;
     const nom = I18N.natif(code);
+    Traduction.configurer(S.traduction);
+    /* (Un texte déjà traduit n'est pas redemandé : le module de traduction le garde en
+       mémoire. Un texte resté en français est retenté à l'appel suivant.) */
+    const garder = (r) => r;
     if (surEtat) surEtat({ etape: 'debut', langue: nom });
-    const res = await Traduction.rapport(R, code, surEtat);
-    if (res.ok) {
-      return { actif: true, ok: true, rapport: res.rapport, code: code, nb: res.nb, total: res.total, erreurs: res.erreurs };
+    let res;
+    try { res = await Traduction.rapport(R, code, surEtat); } catch (e) { res = { ok: false, motif: 'refus' }; }
+    const POURQUOI = {
+      quota: 'le service de traduction a atteint sa limite gratuite du jour',
+      reseau: 'le service de traduction ne répond pas (pas de réseau ?)',
+      delai: 'le service de traduction a été trop lent',
+      service: 'le service de traduction a refusé la demande',
+      modele: 'la langue n\'a pas pu être chargée dans le traducteur de l\'appareil',
+      refus: 'le traducteur de l\'appareil a refusé cette langue'
+    };
+    if (res.ok && !res.erreurs) {
+      return garder({ actif: true, ok: true, rapport: res.rapport, code: code, nb: res.nb, total: res.total, erreurs: 0, moteur: res.moteur });
     }
-    /* Traduction automatique impossible : on demande quoi faire, sans jamais
-       bloquer l'envoi du rapport français. */
-    const explication = res.motif === 'indisponible'
-      ? "Ce téléphone ne peut pas traduire les commentaires automatiquement."
-      : "La langue n'a pas pu être préparée (le modèle se télécharge au premier usage : il faut du réseau).";
+    /* Traduction impossible ou incomplète : on le dit, avec les chiffres, et on demande
+       quoi faire — sans jamais bloquer l'envoi du rapport français. */
+    let explication;
+    if (res.ok && res.nb > 0) {
+      explication = res.nb + ' texte(s) sur ' + res.total + ' ont été traduits ; ' + res.erreurs + ' sont restés en français : ' +
+        (POURQUOI[res.motifErreur] || POURQUOI.service) + '.';
+    } else if (res.ok) {
+      explication = 'Aucun des ' + res.total + ' textes saisis n\'a pu être traduit : ' + (POURQUOI[res.motifErreur] || POURQUOI.service) + '.';
+    } else if (res.motif === 'enligne_desactive' || res.motif === 'indisponible') {
+      if (!res.taches) {        // rien de saisi à traduire : la version aux libellés traduits est complète
+        return garder({ actif: true, ok: true, rapport: R, code: code, nb: 0, total: 0, erreurs: 0, moteur: null });
+      }
+      explication = 'Cet appareil n\'a pas de traducteur intégré, et la traduction en ligne n\'est pas activée (Réglages → Traduction du rapport) : les ' +
+        res.taches + ' textes saisis resteraient en français.';
+    } else {
+      explication = 'Les commentaires ne peuvent pas être traduits : ' + (POURQUOI[res.motif] || POURQUOI.modele) + '.';
+    }
     masquerChargement();
-    const poursuivre = await Dialogue.confirmer(explication + "\n\nCréer quand même le rapport en " + nom +
-      " (libellés traduits, commentaires laissés en français) ?",
+    const poursuivre = await Dialogue.confirmer(explication + '\n\nCréer quand même le rapport en ' + nom +
+      ' (libellés traduits' + (res.ok && res.nb > 0 ? ', textes non traduits laissés en français' : ', commentaires laissés en français') + ') ?',
       { ok: 'Créer en ' + nom, annuler: 'Français seulement' });
-    if (!poursuivre) return { actif: true, ok: false, annule: true, motif: res.motif };
+    if (!poursuivre) return garder({ actif: true, ok: false, annule: true, motif: res.motif || res.motifErreur });
     afficherChargement('Mise en page des documents…', 'Création de la version ' + nom + '…');
-    return { actif: true, ok: true, rapport: R, code: code, partiel: true, motif: res.motif };
+    return garder({ actif: true, ok: true, rapport: res.ok ? res.rapport : R, code: code, partiel: true,
+      nb: res.ok ? res.nb : 0, total: res.ok ? res.total : (res.taches || 0), erreurs: res.ok ? res.erreurs : (res.taches || 0),
+      moteur: res.moteur || null, motif: res.motif || res.motifErreur });
   }
 
   function destinatairesMail() {
@@ -3463,6 +3714,13 @@
         'La formation « ' + (b.f.titre || 'Formation') + ' » est à compléter : ' + b.manques.join(', ') + '.').join('\n') +
         '\nSoumettre quand même le rapport ?', { ok: 'Soumettre' }))) return;
       if (!R.chrono.fin && R.chrono.debut && !(await Dialogue.confirmer('Le chrono n\'est pas terminé. Continuer ?', { ok: 'Continuer' }))) return;
+      // « Travaux terminés » sans réponse : la ligne ne serait pas sur le rapport
+      if (!R.travauxTermines && (R.chrono.debut || (R.jours || []).length)) {
+        const v = await Dialogue.choisir('« Travaux terminés » n\'est pas renseigné : la ligne ne figurera pas sur le rapport.',
+          CHOIX_TERMINES.concat([{ v: '-', t: 'Ne pas l\'indiquer', secondaire: true }]));
+        if (v === null) return;
+        if (v !== '-') { R.travauxTermines = v; planifier(); rendreTout(); }
+      }
 
       const avecTrad = !!(R.langue && R.langue.active && R.langue.code);
       const nomLangue = avecTrad && (typeof I18N !== 'undefined') ? I18N.natif(R.langue.code) : '';
@@ -3473,13 +3731,6 @@
           ? 'Veuillez patienter quelques instants, création des versions française et ' + nomLangue + '…'
           : 'Mise en page du document officiel…'
       );
-
-      /* Correction automatique du français (accords, pluriels, accents) avant génération et traduction */
-      if (typeof CorrecteurFR !== 'undefined' && CorrecteurFR.corrigerRapport) {
-        CorrecteurFR.corrigerRapport(R);
-        planifier();
-        rendreTout();
-      }
 
       /* 1. Rapport français : toujours créé, c'est la version de référence. */
       const res = await pdf();
@@ -3497,7 +3748,8 @@
         }
       }
 
-      const lots = { fr: { pdf: res, word: resWord }, trad: (resTrad ? { code: trad.code, pdf: resTrad, word: resWordTrad } : null), partiel: !!(trad.partiel) };
+      const lots = { fr: { pdf: res, word: resWord }, trad: (resTrad ? { code: trad.code, pdf: resTrad, word: resWordTrad } : null), partiel: !!(trad.partiel),
+        bilanTrad: resTrad ? { nb: trad.nb || 0, total: trad.total || 0, erreurs: trad.erreurs || 0, moteur: trad.moteur || null } : null };
 
       masquerChargement();
       feuilleEnvoi(lots);
@@ -3533,6 +3785,13 @@
     const t = lots.trad;
     const langueMail = t ? t.code : null;
     const nomLangue = (t && typeof I18N !== 'undefined' && I18N.natif) ? I18N.natif(t.code) : (t ? t.code.toUpperCase() : '');
+    /* Ce qui a réellement été traduit dans la version du client (avant : « version bilingue
+       prête » même quand aucun commentaire n'avait été traduit). */
+    const bt = lots.bilanTrad || { nb: 0, total: 0, erreurs: 0 };
+    const incomplet = !!(t && bt.erreurs > 0);
+    const texteBilanTrad = !t ? '' : (!bt.total ? 'Libellés du rapport traduits (aucun commentaire à traduire).'
+      : (bt.erreurs ? bt.nb + ' texte(s) saisi(s) traduit(s) sur ' + bt.total + ' : ' + bt.erreurs + ' resté(s) en français dans la version ' + nomLangue + '.'
+        : 'Libellés et ' + bt.total + ' texte(s) saisi(s) traduits' + (bt.moteur === 'enligne' ? ' (service en ligne)' : (bt.moteur === 'chrome' ? ' (par cet appareil)' : '')) + '.'));
 
     // Objet et corps final (unifié : bilingue si traduit, 100% français sinon)
     const objetFinal = t ? Report.objetMail(R, S, t.code) : Report.objetMail(R, S);
@@ -3543,8 +3802,9 @@
       <div class="grab"></div><h3>Envoyer le compte rendu ${t ? 'bilingue' : ''}</h3>
       <p class="sub">${t ? 'Les 2 rapports PDF (FR + ' + esc(nomLangue) + ') sont prêts pour transmission :' : 'Le rapport PDF est prêt pour transmission :'}</p>
 
-      ${t ? `<div class="sticky-note" style="margin-bottom:12px;background:#f0fdf4;border:1.5px solid #86efac;border-left:4px solid #16a34a">
-        <strong style="color:#166534">✨ Version bilingue prête : ${esc(nomLangue)} + Français</strong><br>
+      ${t ? `<div class="sticky-note" id="envoiTrad" style="margin-bottom:12px;background:${incomplet ? '#fffbeb' : '#f0fdf4'};border:1.5px solid ${incomplet ? '#fcd34d' : '#86efac'};border-left:4px solid ${incomplet ? '#d97706' : '#16a34a'}">
+        <strong style="color:${incomplet ? '#92400e' : '#166534'}">${incomplet ? 'Version ' + esc(nomLangue) + ' incomplète' : '✨ Version bilingue prête : ' + esc(nomLangue) + ' + Français'}</strong><br>
+        <small style="color:#334155" id="envoiTradBilan">${esc(texteBilanTrad)}</small><br>
         <small style="color:#334155">Un seul e-mail regroupe la version ${esc(nomLangue)} pour le client et la version française pour le SAV. <strong>Les 2 fichiers PDF sont joints</strong>.</small>
       </div>` : ''}
 
@@ -3736,9 +3996,12 @@
         t.code = String(t.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
         if (!t.prenom && !t.nom) { toast('Indiquez au moins votre nom'); return; }
         Store.set(K.settings, S);
-        /* Numéro automatique du rapport en cours (pas encore transmis) : il prend le code. */
-        if (R.numeroAuto && R.statut !== 'transmis' && String(R.numero || '').indexOf(debutNumero()) !== 0) {
-          R.numero = numeroSuggere(R.id);
+        /* Numéro automatique du rapport en cours (ni transmis ni signé) : il prend le code, en
+           gardant la date du rapport (avant, enregistrer « Mes informations » un autre jour lui
+           donnait un numéro à la date du jour). */
+        if (R.numeroAuto && R.statut !== 'transmis' && !(R.signatureClient && R.signatureClient.dataUrl)
+          && String(R.numero || '').indexOf(debutNumero(R.date)) !== 0) {
+          R.numero = numeroSuggere(R.id, R.date);
         }
         /* Le rapport en cours suit le changement d'identité. */
         const nomApres = Report.nomComplet(t);
@@ -3869,14 +4132,15 @@
     if (typeof RapportDB !== 'undefined' && RapportDB.disponible()) {
       try { listeExport = await RapportDB.tousLesRapports(); } catch (e) { listeExport = []; }
     }
-    if (!listeExport || !listeExport.length) listeExport = Store.get(K.rapports, []);
-    if (R && R.id) {
-      const idx = listeExport.findIndex(x => x.id === R.id);
-      if (idx >= 0) listeExport[idx] = R; else listeExport.unshift(R);
+    if (!listeExport || !listeExport.length) listeExport = Store.get('sav3.rapports', []);
+    // rapport ouvert : celui du technicien (en rôle responsable SAV, R est une fiche, rangée à part)
+    const ouvert = RSAV ? Store.get('sav3.rapport', null) : R;
+    if (ouvert && ouvert.id && !rapportVierge(ouvert)) {
+      const idx = listeExport.findIndex(x => x.id === ouvert.id);
+      if (idx >= 0) { if (!RSAV) listeExport[idx] = ouvert; } else listeExport.unshift(ouvert);
     }
     if (typeof RapportDB !== 'undefined') {
       for (const rep of listeExport) await RapportDB.restaurerPhotos(rep);
-      await RapportDB.restaurerPhotos(R);
     }
     const totalPhotos = listeExport.reduce((acc, rep) => {
       const evPh = (rep.evenements || []).reduce((a, e) => a + ((e.photos || []).filter(p => p && p.dataUrl).length), 0);
@@ -3891,15 +4155,174 @@
       liste: Clients.utiliseListeImportee() ? Clients.base() : null,
       techniciens: Clients.listeTechniciens().map(t => ({ nom: t.nom }))
     };
+    // fiches du responsable SAV (la fiche ouverte comprise) et sa liste de techniciens
+    const fiches = Store.get('sav3.fiches', []).filter(x => x && x.id);
+    const ficheOuverte = RSAV ? R : Store.get('sav3.fiche', null);
+    if (ficheOuverte && ficheOuverte.id && !rapportVierge(ficheOuverte)) {
+      const k = fiches.findIndex(x => x.id === ficheOuverte.id);
+      if (k >= 0) fiches[k] = ficheOuverte; else fiches.unshift(ficheOuverte);
+    }
+    const contenu = { version: 4, exporte: new Date().toISOString(), role: RSAV ? 'rsav' : 'technicien', reglages: S,
+      rapport: (ouvert && ouvert.id && !rapportVierge(ouvert)) ? ouvert : null, rapports: listeExport,
+      fiches: fiches, techniciensFiches: Store.get(CLE_TECHS, []), fichesRecues: Store.get('sav3.fichesRecues', []), annuaire: annuaire };
     const ok = await telecharger(
-      new Blob([JSON.stringify({ version: 3, exporte: new Date().toISOString(), reglages: S, rapport: R, rapports: listeExport, annuaire: annuaire }, null, 1)], { type: 'application/json' }),
+      new Blob([JSON.stringify(contenu, null, 1)], { type: 'application/json' }),
       'sauvegarde_rapports_' + todayISO() + '.json'
     );
     if (ok) {
       Store.set('sav3.derniereSauvegarde', new Date().toISOString());
-      toast(`Sauvegarde exportée (${listeExport.length} rapport(s), ${totalPhotos} photo(s) incluses)`, 3500);
+      toast(`Sauvegarde exportée (${listeExport.length} rapport(s), ${totalPhotos} photo(s) incluses` + (fiches.length ? `, ${fiches.length} fiche(s) SAV` : '') + ')', 3500);
     }
     return ok;
+  }
+
+  /* Import d'une sauvegarde. Ce qui est sur l'appareil n'est jamais remplacé sans le dire :
+     - un rapport déjà présent dans une version plus récente est conservé ;
+     - l'intervention ouverte reste ouverte (les rapports importés vont dans « Rapports
+       enregistrés ») ; elle n'est remplacée que si rien n'y a été saisi ;
+     - les réglages et « Mes informations » ne sont repris qu'après accord, sauf sur un
+       appareil neuf ;
+     - un rapport supprimé puis rétabli ici revient pour de bon : sa suppression et son
+       retrait par le ménage sont oubliés (avant, la synchro suivante le resupprimait).
+     Renvoie le bilan { rapports, conserves, photos, fiches, clients, annuaire, reglages, ouvert }. */
+  async function importerSauvegarde(d) {
+    const bilan = { rapports: 0, conserves: 0, photos: 0, fiches: 0, clients: 0, annuaire: 0, reglages: false, ouvert: false };
+    const compterPhotos = (rep) => (rep.evenements || []).reduce((acc, e) => acc + ((e.photos || []).filter(p => p && p.dataUrl).length), 0)
+      + (rep.photosLibres || []).filter(p => p && p.dataUrl).length + (rep.pieces || []).filter(p => p && p.photo).length;
+    const estRapport = (x) => x && typeof x === 'object' && (x.id || x.numero) && !x.t;
+    let liste = Array.isArray(d.rapports) ? d.rapports.slice() : (Array.isArray(d) ? d.slice() : []);
+    const actif = (d.rapport && estRapport(d.rapport)) ? d.rapport : ((!Array.isArray(d.rapports) && !Array.isArray(d) && (d.id || d.numero || d.evenements)) ? d : null);
+    if (actif && !liste.some(x => x && x.id === actif.id)) liste.unshift(actif);
+    // anciennes sauvegardes d'un responsable SAV : la fiche ouverte était rangée avec les rapports
+    const fichesFichier = Array.isArray(d.fiches) ? d.fiches.filter(x => x && x.id) : [];
+    if (d.role !== 'rsav' && d.reglages && d.reglages.role === 'rsav' && !Array.isArray(d.fiches)) {
+      liste = liste.filter(x => !(d.rapport && x && x.id === d.rapport.id));
+      if (d.rapport && d.rapport.id) fichesFichier.push(d.rapport);
+    }
+    liste = liste.filter(estRapport);
+
+    // 1. réglages : seulement après accord dès que l'appareil a déjà les siens
+    if (d.reglages && typeof d.reglages === 'object') {
+      const moi = Report.nomComplet(S.technicien), autre = Report.nomComplet(d.reglages.technicien || {});
+      const neuf = !moi && memeValeur(reglagesPartages(S), reglagesPartages(settingsDefaut));
+      const pareils = memeValeur(reglagesPartages(S), reglagesPartages(fusion(defautsNeufs(), d.reglages))) && (S.role || '') === (d.reglages.role || '');
+      let reprendre = neuf;
+      if (!neuf && !pareils) {
+        reprendre = await Dialogue.confirmer('Cette sauvegarde contient aussi des réglages' + (autre ? ' et « Mes informations » de ' + autre : '') +
+          '.\nLes reprendre sur cet appareil ?' + (moi ? '\nVos réglages actuels' + (moi !== autre ? ' (' + moi + ')' : '') + ' seraient remplacés.' : '') +
+          '\n\nLes rapports sont importés dans les deux cas.', { ok: 'Reprendre ces réglages', annuler: 'Garder les miens' });
+      }
+      if (reprendre && !pareils) {
+        S = fusion(defautsNeufs(), d.reglages);
+        Store.set(K.settings, S);
+        marquerReglages(S);
+        bilan.reglages = true;
+      }
+    }
+
+    // 2. rapports : la version la plus récente reste ; suppression et ménage oubliés pour ceux rétablis
+    const sup = supprimesLocaux(), archives = Store.get(CLE_ARCHIVES, {}) || {}, restaures = Store.get(CLE_RESTAURES, {}) || {};
+    const maintenant = new Date().toISOString();
+    const existants = Store.get('sav3.rapports', []).filter(x => x && x.id);
+    const base = typeof RapportDB !== 'undefined';
+    for (const rep of liste) {
+      if (!rep.id) rep.id = uid('r');
+      let local = existants.find(x => x.id === rep.id) || null;
+      if (!RSAV && R && R.id === rep.id && !rapportVierge(R)) local = R;
+      if (base && !local) { try { local = await RapportDB.getRapport(rep.id); } catch (e) { local = null; } }
+      if (local && String(local.maj || '') > String(rep.maj || '')) { bilan.conserves++; continue; }
+      if (base) await RapportDB.sauverRapport(rep);
+      bilan.rapports++;
+      bilan.photos += compterPhotos(rep);
+      if (sup.r[rep.id] || archives[rep.id]) restaures[rep.id] = maintenant;
+      delete archives[rep.id];
+      const k = existants.findIndex(x => x.id === rep.id);
+      if (k >= 0) existants[k] = rep; else existants.unshift(rep);
+    }
+    Store.set(CLE_ARCHIVES, archives);
+    Store.set(CLE_RESTAURES, restaures);
+    if (liste.length) {
+      const tri = (a, b) => String(b.maj || b.cree || '') > String(a.maj || a.cree || '') ? 1 : -1;
+      const complet = existants.slice().sort(tri);
+      // (sans base d'images, l'historique garde les photos tant qu'il y a la place)
+      (!baseImages() && Store.set('sav3.rapports', complet)) || Store.set('sav3.rapports', complet.map(copieHistorique)) || Store.set('sav3.rapports', complet.slice(0, 40).map(copieHistorique));
+    }
+
+    // 3. intervention ouverte : conservée si quelque chose y est saisi
+    if (!RSAV) {
+      const importe = (id) => liste.find(x => x.id === id && existants.some(e => e === x));
+      const meme = R && R.id ? importe(R.id) : null;
+      if (meme) {                       // le rapport ouvert vient d'être remplacé par une version plus récente
+        R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(meme)));
+        bilan.ouvert = true;
+      } else if (rapportVierge(R)) {
+        const cible = (actif && importe(actif.id)) || liste.find(x => existants.some(e => e === x)) || null;
+        if (cible) { R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(cible))); bilan.ouvert = true; }
+      }
+      if (bilan.ouvert) {
+        if (base) { try { await RapportDB.restaurerPhotos(R); } catch (e) { /* images absentes */ } }
+        ecrireRapportLocal();
+      }
+    }
+
+    // 4. fiches du responsable SAV, techniciens, fiches reçues : la version la plus récente reste
+    if (fichesFichier.length) {
+      const fiches = Store.get('sav3.fiches', []).filter(x => x && x.id);
+      const supF = sup.f || {};
+      fichesFichier.forEach(fi => {
+        const k = fiches.findIndex(x => x.id === fi.id);
+        const ouverte = RSAV && R && R.id === fi.id ? R : null;
+        const local = ouverte || (k >= 0 ? fiches[k] : null);
+        if (local && String(local.maj || '') >= String(fi.maj || '')) return;
+        if (k >= 0) fiches[k] = fi; else fiches.unshift(fi);
+        if (supF[fi.id]) { delete supF[fi.id]; fi.maj = maintenant; }
+        if (ouverte) { R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(fi))); Store.set('sav3.fiche', R); }
+        bilan.fiches++;
+      });
+      const tri = (a, b) => String(b.maj || b.cree || '') > String(a.maj || a.cree || '') ? 1 : -1;
+      Store.set('sav3.fiches', fiches.sort(tri).slice(0, MAX_FICHES));
+      Store.set(CLE_SUPPRIMES, { r: sup.r, f: supF, t: sup.t, c: sup.c });
+      if (RSAV && rapportVierge(R) && fiches.length) { R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(fiches[0]))); Store.set('sav3.fiche', R); }
+    }
+    if (Array.isArray(d.techniciensFiches) && d.techniciensFiches.length) {
+      const techs = Store.get(CLE_TECHS, []).filter(t => t && t.nom);
+      d.techniciensFiches.forEach(t => {
+        if (!t || !String(t.nom || '').trim()) return;
+        const k = techs.findIndex(x => cleNom(x.nom) === cleNom(t.nom));
+        if (k < 0) techs.push(t); else if (String(t.maj || '') > String(techs[k].maj || '')) techs[k] = t;
+      });
+      Store.set(CLE_TECHS, techs);
+    }
+    if (Array.isArray(d.fichesRecues) && d.fichesRecues.length) {
+      const recues = Store.get('sav3.fichesRecues', []).filter(Boolean);
+      d.fichesRecues.forEach(fr => { if (fr && fr.id && !recues.some(x => x && x.id === fr.id)) recues.push(fr); });
+      Store.set('sav3.fichesRecues', recues);
+    }
+
+    /* 5. Annuaire : fiches complétées sur le terrain (les plus récentes gagnent) et,
+       si cet appareil n'en a pas encore, la liste clients de la sauvegarde. */
+    if (d.annuaire && typeof d.annuaire === 'object') {
+      /* Fiche réinitialisée ici, puis rétablie par cette sauvegarde : elle prend la date du jour
+         et sa suppression est oubliée (sinon la synchro suivante la retirait de nouveau). */
+      const fichesAnnuaire = Object.assign({}, d.annuaire.fiches || {}), marques = supprimesLocaux();
+      let retablies = 0;
+      Object.keys(fichesAnnuaire).forEach(k => {
+        if (!marques.c[k] || !fichesAnnuaire[k] || !fichesAnnuaire[k].nom) return;
+        fichesAnnuaire[k] = Object.assign({}, fichesAnnuaire[k], { maj: maintenant });
+        delete marques.c[k]; retablies++;
+      });
+      if (retablies) Store.set(CLE_SUPPRIMES, marques);
+      bilan.annuaire = Clients.fusionnerFiches(fichesAnnuaire);
+      if (Array.isArray(d.annuaire.liste) && d.annuaire.liste.length && !Clients.utiliseListeImportee()) {
+        const lc = d.annuaire.liste.slice();
+        if (Array.isArray(d.annuaire.techniciens)) lc.techniciens = d.annuaire.techniciens;
+        bilan.clients = await Clients.importer(lc);
+        if (bilan.clients) Store.set('sav3.listeMaj', maintenant);
+      }
+    }
+    Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
+    rendreTout();
+    return bilan;
   }
 
   /* ===================== Synchronisation PC ⇄ téléphone ====================
@@ -3917,10 +4340,17 @@
      exactement la même chose. Rien ne passe par l'e-mail ni par un serveur.
      Le rôle (technicien / responsable SAV) et l'icône restent propres à chaque appareil. */
   const NOM_SYNCHRO = 'synchro-bfr.json';
-  const CLE_SUPPRIMES = 'sav3.supprimes';        // { r: {id: date}, f: {id: date}, t: {nom: date} }
+  const CLE_SUPPRIMES = 'sav3.supprimes';        // { r: {id: date}, f: {id: date}, t: {nom: date}, c: {client: date} }
   const CLE_ARCHIVES = 'sav3.archivesLocales';   // rapports retirés de CET appareil par le ménage
   const CLE_SYNCHRO = 'sav3.synchro';            // dernière synchro de cet appareil
   const CLES_REGLAGES_APPAREIL = ['role', 'iconeApp'];
+  const FEUILLES_APPAREIL = ['technicien.fonction'];   // suit le rôle de l'appareil : jamais synchronisée
+  const REGLAGES_ENTIERS = ['canevas'];          // comparés en bloc (null = modèle par défaut)
+  const CLE_RESTAURES = 'sav3.restaures';        // rapports rétablis depuis une sauvegarde { id: date }
+  const CLE_APPAREILS = 'sav3.synchroAppareils'; // ce que les autres appareils détiennent déjà (dernier fichier lu)
+  const JOURS_APPAREIL_ACTIF = 30;               // appareil vu depuis moins de 30 jours : ses photos manquantes voyagent
+  const JOURS_APPAREIL_ATTENDU = 180;            // aucun appareil actif : le dernier vu est encore attendu 6 mois
+  const JOURS_PHOTOS_SEUL = 90;                  // un seul appareil : photos des rapports des 3 derniers mois seulement
 
   /* Empreinte d'un texte (FNV-1a) : savoir si un contenu a changé. */
   function empreinteTexte(t) {
@@ -3932,6 +4362,26 @@
     const c = Object.assign({}, r);
     delete c.maj; delete c.empreinte;
     return empreinteTexte(JSON.stringify(c));
+  }
+  /* Empreinte de ce que l'utilisateur a pu saisir dans une intervention. Elle est prise à
+     la création depuis une fiche du SAV (fiche.empreinte0) : tant qu'elle n'a pas changé,
+     l'intervention est restée telle que reçue. Les champs remplis par l'appli (numéro,
+     date, identité du technicien, logo, dates de modification) n'en font pas partie. */
+  function empreinteSaisie(r) {
+    const c = JSON.parse(JSON.stringify(r, function (k, v) {
+      if (k === 'dataUrl' || k === 'signature') return v ? 1 : 0;
+      if (k === 'photo') return (v || v === '') ? 1 : 0;
+      if (k === 'logo') return undefined;
+      return v;
+    }));
+    ['maj', 'empreinte', 'statut', 'numero', 'numeroAuto', 'date', 'faitLe', 'technicien', 'fiche', 'cree'].forEach(k => { delete c[k]; });
+    c.techniciens = (c.techniciens || []).filter(t => t && !t.principal);
+    const canon = (v) => {
+      if (Array.isArray(v)) return v.map(canon);
+      if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort().forEach(k => { o[k] = canon(v[k]); }); return o; }
+      return v;
+    };
+    return empreinteTexte(JSON.stringify(canon(c)));
   }
   /* Date de modification d'un rapport ou d'une fiche : avancée seulement si son
      contenu a changé (un simple enregistrement ne le rend pas « plus récent »). */
@@ -3947,19 +4397,104 @@
     CLES_REGLAGES_APPAREIL.forEach(k => { delete c[k]; });
     return c;
   }
+  /* Réglages « à plat » : { 'mail.destinataireSAV': …, 'technicien.nom': … }. Un tableau est
+     une seule valeur. Sert à fusionner les réglages un par un entre deux appareils. */
+  function aplatir(o, prefixe, out) {
+    out = out || {};
+    Object.keys(o || {}).forEach(k => {
+      const v = o[k], ch = prefixe ? prefixe + '.' + k : k;
+      if (v && typeof v === 'object' && !Array.isArray(v) && REGLAGES_ENTIERS.indexOf(ch) < 0) aplatir(v, ch, out); else out[ch] = v;
+    });
+    return out;
+  }
+  function poserReglage(o, chemin, v) {
+    const p = chemin.split('.');
+    let c = o;
+    for (let i = 0; i < p.length - 1; i++) {
+      if (!c[p[i]] || typeof c[p[i]] !== 'object' || Array.isArray(c[p[i]])) c[p[i]] = {};
+      c = c[p[i]];
+    }
+    c[p[p.length - 1]] = v;
+  }
+  const memeValeur = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const valeurVide = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+  /* Date de dernière modification de chaque réglage sur cet appareil. La première fois,
+     les dates sont inconnues ('') : un réglage ancien ne passe pas pour « modifié à l'instant ». */
   function marquerReglages(v) {
     try {
+      const plat = aplatir(reglagesPartages(v));
+      const ancien = JSON.parse(localStorage.getItem('sav3.reglagesMaj') || 'null');
+      const premiere = !ancien || !ancien.cles;
+      const maintenant = new Date().toISOString();
+      const cles = {};
+      let change = false;
+      Object.keys(plat).forEach(ch => {
+        const e = empreinteTexte(JSON.stringify(plat[ch] === undefined ? null : plat[ch]));
+        const a = ancien && ancien.cles && ancien.cles[ch];
+        if (a && a.e === e) cles[ch] = a;
+        else { cles[ch] = { e: e, m: premiere ? '' : maintenant }; change = true; }
+      });
+      if (!premiere && Object.keys(ancien.cles).some(ch => !(ch in cles))) change = true;
       const emp = empreinteTexte(JSON.stringify(reglagesPartages(v)));
-      const m = JSON.parse(localStorage.getItem('sav3.reglagesMaj') || 'null');
-      if (!m || m.empreinte !== emp) {
-        localStorage.setItem('sav3.reglagesMaj', JSON.stringify({ maj: m ? new Date().toISOString() : '', empreinte: emp }));
+      const maj = (ancien && ancien.empreinte !== emp) ? maintenant : ((ancien && ancien.maj) || '');
+      if (change || !ancien || ancien.empreinte !== emp) {
+        localStorage.setItem('sav3.reglagesMaj', JSON.stringify({ maj: maj, empreinte: emp, cles: cles }));
       }
-    } catch (e) { /* stockage indisponible : la synchro prendra les réglages les plus complets */ }
+    } catch (e) { /* stockage indisponible : la synchro garde les réglages de cet appareil */ }
+  }
+  function datesReglages() {
+    const m = Store.get('sav3.reglagesMaj', null) || {};
+    const out = {};
+    Object.keys(m.cles || {}).forEach(ch => { if (m.cles[ch] && m.cles[ch].m) out[ch] = m.cles[ch].m; });
+    return out;
+  }
+  /* Fusion des réglages de deux appareils, valeur par valeur (fonction pure).
+     - une valeur renseignée n'est jamais remplacée par une valeur vide ou par défaut,
+       sauf si l'autre appareil l'a remise à vide exprès et plus récemment ;
+     - « Mes informations » de cet appareil ne sont jamais écrasées : seules ses cases
+       vides sont complétées ;
+     - deux valeurs renseignées différentes : la plus récemment modifiée l'emporte.
+     Avant, les réglages voyageaient en bloc : ceux d'un appareil neuf, presque vides,
+     remplaçaient ceux de l'appareil déjà configuré. */
+  function fusionReglages(rl, rd) {
+    rl = rl || {}; rd = rd || {};
+    if (!rd.valeurs) return { reglages: { valeurs: rl.valeurs || {}, maj: rl.maj || '', cles: rl.cles || {} }, recus: 0 };
+    const defauts = aplatir(reglagesPartages(settingsDefaut));
+    const a = aplatir(rl.valeurs || {}), b = aplatir(rd.valeurs || {});
+    const da = rl.cles || {}, db = rd.cles || {};
+    const renseigne = (ch, v) => !valeurVide(v) && !memeValeur(v, defauts[ch]);
+    // « Mes informations » : complétées seulement si c'est la même personne (ou si rien n'est saisi ici)
+    const nomDe = (v) => String(Report.nomComplet((v && v.technicien) || {}) || '').trim().toLowerCase();
+    const moi = nomDe(rl.valeurs), memePersonne = !moi || moi === nomDe(rd.valeurs);
+    const valeurs = JSON.parse(JSON.stringify(rl.valeurs || {}));
+    const cles = Object.assign({}, da);
+    let recus = 0;
+    Object.keys(b).forEach(ch => {
+      if (FEUILLES_APPAREIL.indexOf(ch) >= 0) return;
+      const va = a[ch], vb = b[ch];
+      const dateA = String(da[ch] || ''), dateB = String(db[ch] || '');
+      if (memeValeur(va, vb)) { if (dateB > dateA) cles[ch] = dateB; return; }
+      const ra = renseigne(ch, va), rb = renseigne(ch, vb);
+      let prendre;
+      if (ch.indexOf('technicien.') === 0) prendre = rb && !ra && memePersonne;
+      else if (rb && !ra) prendre = !(dateA && dateA > dateB);
+      else if (ra && !rb) prendre = !!dateB && dateB > dateA;
+      else if (!ra && !rb) prendre = false;
+      else if (dateA || dateB) prendre = dateB > dateA;
+      else prendre = String(rd.maj || '') > String(rl.maj || '');
+      if (prendre) {
+        poserReglage(valeurs, ch, JSON.parse(JSON.stringify(vb === undefined ? null : vb)));
+        if (dateB) cles[ch] = dateB; else delete cles[ch];
+        recus++;
+      }
+    });
+    const maj = [String(rl.maj || ''), String(rd.maj || '')].sort().pop();
+    return { reglages: { valeurs: valeurs, maj: maj, cles: cles }, recus: recus };
   }
 
   function supprimesLocaux() {
     const s = Store.get(CLE_SUPPRIMES, {}) || {};
-    return { r: s.r || {}, f: s.f || {}, t: s.t || {} };
+    return { r: s.r || {}, f: s.f || {}, t: s.t || {}, c: s.c || {} };   // c : fiches d'annuaire réinitialisées
   }
   function noterSuppression(famille, cle) {
     if (!cle) return;
@@ -3981,130 +4516,238 @@
   async function etatLocalSynchro(opts) {
     opts = opts || {};
     sauver(true);
+    const base = baseImages();
     const tech = new Map();
-    if (typeof RapportDB !== 'undefined' && RapportDB.disponible()) {
-      try { (await RapportDB.tousLesRapports()).forEach(r => { if (r && r.id) tech.set(r.id, r); }); } catch (e) { /* base indisponible */ }
+    if (base) {
+      // le rapport ouvert doit être rangé avant la lecture : ses images seront lues dans la base
+      if (!RSAV && !rapportVierge(R)) { try { await RapportDB.sauverRapport(R); } catch (e) { /* repris de la mémoire plus bas */ } }
+      try { (await RapportDB.rapportsLegers()).forEach(r => { if (r && r.id) tech.set(r.id, r); }); } catch (e) { /* base indisponible */ }
     }
     for (const r of Store.get('sav3.rapports', [])) {
-      if (r && r.id && !tech.has(r.id)) {
-        const c = JSON.parse(JSON.stringify(r));
-        if (typeof RapportDB !== 'undefined') { try { await RapportDB.restaurerPhotos(c); } catch (e) { /* photos absentes */ } }
-        tech.set(c.id, c);
-      }
+      if (!r || !r.id || tech.has(r.id)) continue;
+      // absent de la base (écriture refusée) : la copie de l'historique, dont le logo est repris de l'annuaire
+      const c = JSON.parse(JSON.stringify(r));
+      if (c.client && c.client.nom && !c.client.logo && Clients.parNom) { const fc = Clients.parNom(c.client.nom, c.client.contact); if (fc && fc.logo) c.client.logo = fc.logo; }
+      tech.set(c.id, c);
     }
+    /* Rapport ouvert : la base fait foi si elle a la même version (copie légère). Sinon,
+       la copie en mémoire, avec ses images. Rôle responsable SAV : la copie locale du
+       rapport du technicien ne sert que si elle est plus récente que la base. */
     const courantTech = RSAV ? Store.get('sav3.rapport', null) : R;
-    if (courantTech && courantTech.id) tech.set(courantTech.id, JSON.parse(JSON.stringify(courantTech)));
+    if (courantTech && courantTech.id) {
+      const enBase = tech.get(courantTech.id);
+      const prendre = !enBase || (RSAV ? String(courantTech.maj || '') > String(enBase.maj || '') : String(courantTech.maj || '') !== String(enBase.maj || ''));
+      if (prendre) tech.set(courantTech.id, JSON.parse(JSON.stringify(courantTech)));
+    }
     const fiches = new Map();
     Store.get('sav3.fiches', []).forEach(f => { if (f && f.id) fiches.set(f.id, f); });
     const courantFiche = RSAV ? R : Store.get('sav3.fiche', null);
     if (courantFiche && courantFiche.id) fiches.set(courantFiche.id, JSON.parse(JSON.stringify(courantFiche)));
     const regMaj = Store.get('sav3.reglagesMaj', null) || {};
+    let images = new Set();
+    if (base) { try { images = await RapportDB.clesPhotos(); } catch (e) { images = new Set(); } }
     return {
       rapports: [...tech.values()].filter(r => !vide(r)),
       fiches: [...fiches.values()].filter(f => !vide(f)),
       techniciens: Store.get(CLE_TECHS, []).filter(t => t && String(t.nom || '').trim()),
       annuaire: {
         fiches: Clients.memo(),
-        liste: opts.liste !== false && Clients.utiliseListeImportee() ? Clients.base() : null,
+        liste: (opts.liste !== false && Clients.utiliseListeImportee() && (Clients.base() || []).length) ? Clients.base() : null,
         listeMaj: Store.get('sav3.listeMaj', ''),
         techniciensListe: Clients.listeTechniciens().map(t => ({ nom: t.nom }))
       },
-      reglages: { valeurs: reglagesPartages(S), maj: regMaj.maj || '' },
+      reglages: { valeurs: reglagesPartages(S), maj: regMaj.maj || '', cles: datesReglages() },
       supprimes: supprimesLocaux(),
       // ouverts sur cet appareil : jamais supprimés par une synchro (le travail en cours prime)
-      ouverts: [courantTech && courantTech.id, courantFiche && courantFiche.id].filter(Boolean)
+      ouverts: [courantTech && courantTech.id, courantFiche && courantFiche.id].filter(Boolean),
+      // images rangées dans la base photos de cet appareil (les rapports ci-dessus sont légers)
+      images: images,
+      // rapports rétablis depuis une sauvegarde, et ce que les autres appareils détiennent déjà
+      restaures: Store.get(CLE_RESTAURES, {}) || {},
+      archives: Store.get(CLE_ARCHIVES, {}) || {},
+      appareils: Store.get(CLE_APPAREILS, {}) || {}
     };
   }
 
   /* ---------- 2. Fusion sans doublon (fonction pure) ---------- */
-  function completerImages(gagnant, autre) {
-    if (!gagnant || !autre || typeof RapportDB === 'undefined' || !RapportDB.emplacementsImages) return;
+  /* Reprend dans `gagnant` les images que seul `autre` porte. `sauf(id)` : image déjà
+     rangée sur cet appareil, à ne pas remplacer. Renvoie le nombre d'images reprises. */
+  function completerImages(gagnant, autre, sauf) {
+    if (!gagnant || !autre || typeof RapportDB === 'undefined' || !RapportDB.emplacementsImages) return 0;
     const parId = {};
+    let n = 0;
     RapportDB.emplacementsImages(autre).forEach(e => { if (e.id && e.lire()) parId[e.id] = e.lire(); });
-    RapportDB.emplacementsImages(gagnant).forEach(e => { if (!e.lire() && e.id && parId[e.id]) e.ecrire(parId[e.id]); });
+    RapportDB.emplacementsImages(gagnant).forEach(e => {
+      if (!e.lire() && e.id && parId[e.id] && !(sauf && sauf(e.id))) { e.ecrire(parId[e.id]); n++; }
+    });
+    return n;
   }
   function fusionSynchro(loc, dist, opts) {
     opts = opts || {};
     dist = dist || {};
     const recent = (a, b) => String((b && b.maj) || '') > String((a && a.maj) || '') ? b : a;
     // suppressions : les deux listes réunies (date la plus récente)
-    const sup = { r: {}, f: {}, t: {} };
-    [loc.supprimes || {}, dist.supprimes || {}].forEach(src => ['r', 'f', 't'].forEach(k => {
+    const sup = { r: {}, f: {}, t: {}, c: {} };
+    [loc.supprimes || {}, dist.supprimes || {}].forEach(src => ['r', 'f', 't', 'c'].forEach(k => {
       Object.keys(src[k] || {}).forEach(id => { if (String(src[k][id]) > String(sup[k][id] || '')) sup[k][id] = src[k][id]; });
     }));
     const stats = {};
     const ouverts = new Set(loc.ouverts || []);
-    const famille = (nom, a, b, cle, tomb, avecImages) => {
+    const tenu = (id) => !!(loc.images && typeof loc.images.has === 'function' && loc.images.has(id));
+    const archives = loc.archives || {};
+    const aSauver = new Set();      // rapports de cet appareil à réenregistrer (image reçue, numéro changé…)
+    const famille = (nom, a, b, cle, tomb, avecImages, restaures) => {
       const m = new Map();
       (a || []).forEach(x => { if (x && cle(x)) m.set(cle(x), { loc: x }); });
       (b || []).forEach(x => { if (!x || !cle(x)) return; const e = m.get(cle(x)) || {}; e.dist = x; m.set(cle(x), e); });
-      const st = { ajoutes: 0, modifies: 0, supprimes: 0, envoyes: 0 };
+      const st = { ajoutes: 0, modifies: 0, supprimes: 0, envoyes: 0, restaures: 0 };
       const out = [];
       m.forEach((e, k) => {
-        const g = (e.loc && e.dist) ? recent(e.loc, e.dist) : (e.loc || e.dist);
-        if (avecImages && e.loc && e.dist) completerImages(g, g === e.loc ? e.dist : e.loc);
-        const t = tomb[k];
+        let g = (e.loc && e.dist) ? recent(e.loc, e.dist) : (e.loc || e.dist);
+        const local = g === e.loc;
+        // images : jamais une image rangée ici remplacée par celle d'une autre version
+        if (avecImages && e.loc && e.dist && completerImages(g, local ? e.dist : e.loc, local ? tenu : null) && local) aSauver.add(k);
+        let t = tomb[k];
+        /* Rétabli depuis une sauvegarde après sa suppression : il revient sur tous les
+           appareils (sa date passe après la suppression, qui est oubliée). */
+        const rest = restaures && e.loc ? restaures[k] : '';
+        if (t && rest && String(rest) > String(t)) {
+          delete tomb[k]; t = null;
+          if (String(g.maj || '') < String(rest)) { g = Object.assign({}, g, { maj: rest }); aSauver.add(k); }
+          st.restaures++;
+        }
         if (t && String(t) >= String(g.maj || '') && !ouverts.has(k)) { if (e.loc) st.supprimes++; return; }
         if (t) delete tomb[k];                   // modifié après sa suppression ailleurs : on le garde
         out.push(g);
-        if (!e.loc) st.ajoutes++;
-        else if (e.dist && g === e.dist && String(e.dist.maj || '') !== String(e.loc.maj || '')) st.modifies++;
-        if (!e.dist || (g === e.loc && String((e.dist && e.dist.maj) || '') !== String(e.loc.maj || ''))) st.envoyes++;
+        // (un rapport retiré d'ici par le ménage reste dans le fichier : il n'est pas « nouveau »)
+        if (!e.loc) { if (!(restaures && archives[k] && String(archives[k]) >= String(g.maj || ''))) st.ajoutes++; }
+        else if (e.dist && !local && String(e.dist.maj || '') !== String(e.loc.maj || '')) st.modifies++;
+        if (!e.dist || (local && String((e.dist && e.dist.maj) || '') !== String(g.maj || ''))) st.envoyes++;
       });
       stats[nom] = st;
       return out;
     };
-    let rapports = famille('rapports', loc.rapports, dist.rapports, x => x.id, sup.r, true);
-    /* Doublon d'une même fiche du SAV ouverte sur les deux appareils : l'intervention
-       restée vide disparaît au profit de celle qui a été remplie. */
+    let rapports = famille('rapports', loc.rapports, dist.rapports, x => x.id, sup.r, true, loc.restaures || {});
+    /* Doublon d'une même fiche du SAV, ouverte sur les deux appareils : une intervention
+       restée telle que reçue disparaît au profit de celle qui a été remplie (ou, si aucune
+       ne l'a été, de la première créée). Ne sont jamais des doublons : une intervention où
+       quelque chose a été saisi, et une intervention créée exprès en plus d'une autre
+       (« Créer une autre intervention »). Avant, toute intervention sans évènement ni
+       chrono était retirée, même préparée (texte « à prévoir », pièces, trajet…). */
     const parFiche = {};
     rapports.forEach(r => { const k = r.fiche && r.fiche.id; if (k) (parFiche[k] = parFiche[k] || []).push(r); });
     const retires = new Set();
+    const remplaces = {};           // intervention retirée → celle qui reste (pour l'appareil qui l'avait ouverte)
+    const travaillee = (r) => !!((r.evenements || []).length || (r.chrono && r.chrono.debut) || (r.jours || []).length
+      || (r.signatureClient && (r.signatureClient.dataUrl || r.signatureClient.date))
+      || String(r.actions || '').trim() || String(r.aPrevoir || '').trim() || String(r.resumeTechnicien || '').trim() || String(r.noteInterne || '').trim()
+      || (r.photosLibres || []).length || (r.trajet && r.trajet.actif)
+      || (r.pieces || []).some(p => p && (!p.prevue || p.statut || p.photo)));
+    // (interventions d'avant cette version, sans empreinte : jamais retirées si elles sont ouvertes ici)
+    const intacte = (r) => (r.fiche && r.fiche.empreinte0) ? r.fiche.empreinte0 === empreinteSaisie(r) : (!travaillee(r) && !ouverts.has(r.id));
+    const ordre = (x, y) => String(x.cree || '') < String(y.cree || '') ? -1 : String(x.cree || '') > String(y.cree || '') ? 1 : (String(x.id) < String(y.id) ? -1 : 1);
     Object.keys(parFiche).forEach(k => {
-      const g = parFiche[k];
+      const g = parFiche[k].filter(r => !(r.fiche && r.fiche.suite));
       if (g.length < 2) return;
-      const pleins = g.filter(r => (r.evenements || []).length || (r.chrono && r.chrono.debut) || (r.signatureClient && r.signatureClient.dataUrl) || (r.jours || []).length);
-      if (!pleins.length) pleins.push(g.slice().sort((a, b) => String(b.maj || '') > String(a.maj || '') ? 1 : -1)[0]);
-      g.forEach(r => { if (pleins.indexOf(r) < 0) { retires.add(r.id); sup.r[r.id] = new Date().toISOString(); } });
+      const intactes = g.filter(intacte);
+      if (!intactes.length) return;
+      const remplies = g.filter(r => intactes.indexOf(r) < 0);
+      const reste = remplies.length ? remplies.slice().sort((x, y) => String(y.maj || '') > String(x.maj || '') ? 1 : -1)[0] : intactes.slice().sort(ordre)[0];
+      intactes.forEach(r => { if (r !== reste) { retires.add(r.id); remplaces[r.id] = reste.id; sup.r[r.id] = new Date().toISOString(); } });
     });
     if (retires.size) { rapports = rapports.filter(r => !retires.has(r.id)); stats.rapports.doublons = retires.size; }
+    /* Même numéro sur deux rapports (créés le même jour sur deux appareils) : le premier
+       créé, ou celui déjà signé ou transmis, garde le sien ; l'autre prend le numéro libre
+       suivant. Un numéro saisi à la main n'est jamais changé : il est signalé. */
+    const parNumero = {};
+    rapports.forEach(r => { const n = String(r.numero || '').trim().toLowerCase(); if (n) (parNumero[n] = parNumero[n] || []).push(r); });
+    const numerosPris = new Set(Object.keys(parNumero));
+    const fige = (r) => r.statut === 'transmis' || r.statut === 'signé';
+    const nouveauxNumeros = {};
+    stats.rapports.renumerotes = [];
+    stats.rapports.memeNumero = [];
+    Object.keys(parNumero).forEach(n => {
+      const g = parNumero[n].slice().sort(ordre);
+      if (g.length < 2) return;
+      const gardien = g.find(fige) || g[0];
+      g.forEach(r => {
+        if (r === gardien) return;
+        const m = /^(.*?)(\d+)$/.exec(String(r.numero));
+        if (!r.numeroAuto || fige(r) || !m) { stats.rapports.memeNumero.push(String(r.numero)); return; }
+        let k = parseInt(m[2], 10), nv;
+        do { k++; nv = m[1] + String(k).padStart(m[2].length, '0'); } while (numerosPris.has(nv.toLowerCase()));
+        numerosPris.add(nv.toLowerCase());
+        stats.rapports.renumerotes.push(r.numero + ' → ' + nv);
+        nouveauxNumeros[r.id] = nv;
+      });
+    });
+    if (Object.keys(nouveauxNumeros).length) {
+      const maintenant = new Date().toISOString();
+      rapports = rapports.map(r => {
+        if (!nouveauxNumeros[r.id]) return r;
+        aSauver.add(r.id);
+        return Object.assign({}, r, { numero: nouveauxNumeros[r.id], maj: maintenant });
+      });
+    }
     const fiches = famille('fiches', loc.fiches, dist.fiches, x => x.id, sup.f, false);
     const techniciens = famille('techniciens', loc.techniciens, dist.techniciens, x => cleNom(x.nom), sup.t, false);
     // annuaire : fiche par fiche, la plus récente
     const annLoc = (loc.annuaire && loc.annuaire.fiches) || {}, annDist = (dist.annuaire && dist.annuaire.fiches) || {};
     const ficheClients = Object.assign({}, annLoc);
-    let clientsRecus = 0;
+    const clientsRecus = new Set();
     Object.keys(annDist).forEach(k => {
       const f = annDist[k];
       if (!f || !f.nom) return;
-      if (!ficheClients[k] || String(f.maj || '') > String(ficheClients[k].maj || '')) { ficheClients[k] = f; clientsRecus++; }
+      if (!ficheClients[k] || String(f.maj || '') > String(ficheClients[k].maj || '')) { ficheClients[k] = f; clientsRecus.add(k); }
     });
-    stats.annuaire = { recues: clientsRecus };
+    /* Fiche réinitialisée sur un appareil : elle ne revient pas de l'autre, sauf si elle y a été
+       modifiée depuis (la suppression est alors oubliée). */
+    const annuaireRetirees = [];
+    Object.keys(ficheClients).forEach(k => {
+      const t = sup.c[k];
+      if (!t) return;
+      if (String(t) >= String((ficheClients[k] && ficheClients[k].maj) || '')) {
+        if (annLoc[k]) annuaireRetirees.push(k);
+        clientsRecus.delete(k);
+        delete ficheClients[k];
+      } else delete sup.c[k];
+    });
+    stats.annuaire = { recues: clientsRecus.size, retirees: annuaireRetirees.length };
     // liste clients importée : la plus récente (si elle fait partie de la synchro)
+    // (une liste vide compte pour « pas de liste » : sinon l'appareil sans liste ne la recevait jamais)
     const la = loc.annuaire || {}, ld = dist.annuaire || {};
-    let liste = ld.liste || null, listeMaj = ld.listeMaj || '', listeTechs = ld.techniciensListe || null, listeRecue = false;
-    if (opts.liste !== false && la.liste && (!ld.liste || String(la.listeMaj || '') > String(ld.listeMaj || ''))) {
-      liste = la.liste; listeMaj = la.listeMaj || ''; listeTechs = la.techniciensListe || null;
-    } else if (opts.liste !== false && ld.liste && (!la.liste || String(ld.listeMaj || '') > String(la.listeMaj || ''))) {
+    const listeLoc = (Array.isArray(la.liste) && la.liste.length) ? la.liste : null;
+    const listeDist = (Array.isArray(ld.liste) && ld.liste.length) ? ld.liste : null;
+    let liste = listeDist, listeMaj = ld.listeMaj || '', listeTechs = ld.techniciensListe || null, listeRecue = false;
+    if (opts.liste !== false && listeLoc && (!listeDist || String(la.listeMaj || '') > String(ld.listeMaj || ''))) {
+      liste = listeLoc; listeMaj = la.listeMaj || ''; listeTechs = la.techniciensListe || null;
+    } else if (opts.liste !== false && listeDist && (!listeLoc || String(ld.listeMaj || '') > String(la.listeMaj || ''))) {
       listeRecue = true;
     }
-    // réglages : les plus récents ; à égalité, ceux où le technicien est renseigné
-    const rl = loc.reglages || {}, rd = dist.reglages || {};
-    const avecNom = (x) => !!(x && x.valeurs && x.valeurs.technicien && (x.valeurs.technicien.nom || x.valeurs.technicien.prenom));
-    let reglages = rl, reglagesRecus = false;
-    if (rd.valeurs && (String(rd.maj || '') > String(rl.maj || '') || (String(rd.maj || '') === String(rl.maj || '') && avecNom(rd) && !avecNom(rl)))) {
-      reglages = rd; reglagesRecus = true;
-    }
+    // réglages : fusion valeur par valeur
+    const fr = fusionReglages(loc.reglages, dist.reglages);
+    const reglages = fr.reglages, reglagesRecus = fr.recus > 0;
     return {
       fichier: {
         type: 'synchro-bfr', version: 1, ecrit: new Date().toISOString(),
-        appareils: Object.assign({}, dist.appareils || {}),
+        appareils: appareilsConnus(loc.appareils, dist.appareils),
         rapports: rapports, fiches: fiches, techniciens: techniciens,
         annuaire: { fiches: ficheClients, liste: liste, listeMaj: listeMaj, techniciensListe: listeTechs },
         reglages: reglages, supprimes: sup
       },
-      listeRecue: listeRecue, reglagesRecus: reglagesRecus, stats: stats
+      listeRecue: listeRecue, reglagesRecus: reglagesRecus, stats: stats,
+      aSauver: [...aSauver], remplaces: remplaces, annuaireRetirees: annuaireRetirees
     };
+  }
+  /* Appareils vus dans le fichier commun et retenus de la dernière lecture : pour chacun,
+     l'inscription la plus récente (elle dit quels rapports il détient déjà au complet). */
+  function appareilsConnus(retenus, lus) {
+    const out = {};
+    [retenus || {}, lus || {}].forEach(src => Object.keys(src).forEach(id => {
+      const a = src[id];
+      if (a && (!out[id] || String(a.derniere || '') >= String(out[id].derniere || ''))) out[id] = a;
+    }));
+    return out;
   }
 
   /* ---------- 3. Mise à jour de cet appareil ---------- */
@@ -4115,31 +4758,41 @@
     const pourAppareil = f.rapports.filter(garder);
     const avant = new Map(loc.rapports.map(r => [r.id, r]));
     const garde = new Set(pourAppareil.map(r => r.id));
+    const aSauver = new Set(res.aSauver || []);
     if (typeof RapportDB !== 'undefined') {
       for (const r of pourAppareil) {
         const a = avant.get(r.id);
-        if (!a || String(a.maj || '') !== String(r.maj || '')) await RapportDB.sauverRapport(r);
+        // nouveau, modifié ailleurs, ou complété d'images reçues : seules les images reçues sont écrites
+        if (!a || String(a.maj || '') !== String(r.maj || '') || aSauver.has(r.id)) await RapportDB.sauverRapport(r, { leger: true });
       }
       for (const r of loc.rapports) if (!garde.has(r.id)) await RapportDB.supprimerRapport(r.id);
     }
     const tri = (a, b) => String(b.maj || b.cree || '') > String(a.maj || a.cree || '') ? 1 : -1;
-    const base = typeof RapportDB !== 'undefined' && RapportDB.estOuverte && RapportDB.estOuverte();
+    const base = baseImages();
     const listeTech = pourAppareil.slice().sort(tri);
-    if (!Store.set('sav3.rapports', base ? listeTech.map(sansPhotos) : listeTech)) Store.set('sav3.rapports', listeTech.map(sansPhotos));
+    if (!Store.set('sav3.rapports', base ? listeTech.map(copieHistorique) : listeTech)) Store.set('sav3.rapports', listeTech.map(copieHistorique));
     // rapport en cours du technicien
     const courantId = RSAV ? (Store.get('sav3.rapport', null) || {}).id : R.id;
     const nvTech = pourAppareil.find(r => r.id === courantId);
     if (!RSAV) {
-      if (nvTech && String(nvTech.maj || '') !== String(R.maj || '')) R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(nvTech)));
+      // retiré comme doublon : l'intervention qui reste prend sa place à l'écran
+      const suite = (!nvTech && res.remplaces && res.remplaces[courantId]) ? pourAppareil.find(r => r.id === res.remplaces[courantId]) : null;
+      const nouveau = (nvTech && String(nvTech.maj || '') !== String(R.maj || '')) ? nvTech : suite;
+      if (nouveau) R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(nouveau)));
       else if (!nvTech && !vide(R)) R = nouvelleIntervention();          // supprimé sur l'autre appareil
-      Store.set('sav3.rapport', R) || Store.set('sav3.rapport', sansPhotos(R));
+      // la version reçue est légère : ses images sont relues dans la base de cet appareil
+      if ((nouveau || aSauver.has(courantId)) && typeof RapportDB !== 'undefined') { try { await RapportDB.restaurerPhotos(R); } catch (e) { /* images absentes */ } }
+      Store.set('sav3.rapport', base ? copieCourante(R) : R) || Store.set('sav3.rapport', copieCourante(R));
     } else if (courantId && nvTech) {
-      Store.set('sav3.rapport', sansPhotos(nvTech));
+      Store.set('sav3.rapport', copieCourante(nvTech));
     }
     // fiches du responsable SAV
-    const fiches = f.fiches.slice().sort(tri).slice(0, 80);
-    Store.set('sav3.fiches', fiches);
     const courantFicheId = RSAV ? R.id : (Store.get('sav3.fiche', null) || {}).id;
+    const fiches = f.fiches.slice().sort(tri).slice(0, MAX_FICHES);
+    // la fiche ouverte reste dans la liste, même ancienne (avant : remplacée par une fiche vierge)
+    if (courantFicheId && !fiches.some(x => x.id === courantFicheId)) { const o = f.fiches.find(x => x.id === courantFicheId); if (o) fiches.push(o); }
+    if (RSAV && f.fiches.length > fiches.length) direLimiteFiches();
+    Store.set('sav3.fiches', fiches);
     const nvFiche = fiches.find(x => x.id === courantFicheId);
     if (RSAV) {
       if (nvFiche && String(nvFiche.maj || '') !== String(R.maj || '')) R = fusion(nouvelleIntervention(), JSON.parse(JSON.stringify(nvFiche)));
@@ -4148,7 +4801,8 @@
     } else if (nvFiche) Store.set('sav3.fiche', nvFiche);
     // techniciens du responsable SAV
     Store.set(CLE_TECHS, f.techniciens);
-    // annuaire
+    // annuaire (les fiches réinitialisées ailleurs sont retirées d'ici)
+    Clients.retirerFiches(res.annuaireRetirees);
     Clients.fusionnerFiches(f.annuaire.fiches);
     if (res.listeRecue && Array.isArray(f.annuaire.liste) && f.annuaire.liste.length) {
       const liste = f.annuaire.liste.slice();
@@ -4159,13 +4813,19 @@
     if (res.reglagesRecus && f.reglages && f.reglages.valeurs) {
       const propres = {};
       CLES_REGLAGES_APPAREIL.forEach(k => { propres[k] = S[k]; });
-      S = Object.assign(fusion(settingsDefaut, f.reglages.valeurs), propres);
+      const fonction = S.technicien && S.technicien.fonction;
+      S = Object.assign(fusion(defautsNeufs(), f.reglages.valeurs), propres);
+      if (S.technicien && fonction) S.technicien.fonction = fonction;
       Store.set(K.settings, S);
       try {
-        localStorage.setItem('sav3.reglagesMaj', JSON.stringify({ maj: f.reglages.maj || '', empreinte: empreinteTexte(JSON.stringify(reglagesPartages(S))) }));
+        // chaque réglage reçu garde la date de l'appareil qui l'a modifié (pas « à l'instant »)
+        const plat = aplatir(reglagesPartages(S)), cles = {};
+        Object.keys(plat).forEach(ch => { cles[ch] = { e: empreinteTexte(JSON.stringify(plat[ch] === undefined ? null : plat[ch])), m: (f.reglages.cles || {})[ch] || '' }; });
+        localStorage.setItem('sav3.reglagesMaj', JSON.stringify({ maj: f.reglages.maj || '', empreinte: empreinteTexte(JSON.stringify(reglagesPartages(S))), cles: cles }));
       } catch (e) { /* sans conséquence */ }
     }
     Store.set(CLE_SUPPRIMES, f.supprimes);
+    Store.set(CLE_RESTAURES, {});
     Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
     rendreTout();
   }
@@ -4186,10 +4846,87 @@
     await appliquerSynchro(res, loc);
     const moi = appareilCourant(), quand = new Date().toISOString();
     const autres = Object.keys(res.fichier.appareils || {}).filter(id => id !== moi.id).map(id => res.fichier.appareils[id]);
-    res.fichier.appareils[moi.id] = { nom: moi.nom, derniere: quand };
     Store.set(CLE_SYNCHRO, { derniere: quand, avec: autres.map(a => a.nom).join(', ') });
-    const json = JSON.stringify(res.fichier);
-    return { blob: new Blob([json], { type: 'application/json' }), texte: json, resume: resumeSynchro(res), stats: res.stats };
+    const blob = await ecrireFichierCommun(res, loc, quand);
+    return { blob: blob, resume: resumeSynchro(res), stats: res.stats };
+  }
+  /* Écrit le fichier commun. Il ne transporte les images d'un rapport que si un autre
+     appareil ne les a pas encore : chaque appareil inscrit dans le fichier la version de
+     chaque rapport qu'il a reçue et les images qui lui manquent. Avant, toutes les
+     photos de tous les rapports voyageaient à chaque synchro (0,5 Mo par photo) : le
+     fichier grossissait sans limite, jusqu'à ne plus pouvoir être construit.
+     Les images à transmettre sont lues une à une dans la base, rapport par rapport. */
+  async function ecrireFichierCommun(res, loc, quand) {
+    const f = res.fichier;
+    const moi = appareilCourant();
+    quand = quand || new Date().toISOString();
+    const ilYA = (jours) => new Date(Date.now() - jours * 86400000).toISOString();
+    const autres = Object.keys(f.appareils || {}).filter(id => id !== moi.id).map(id => f.appareils[id]).filter(Boolean);
+    /* Appareils dont on attend qu'ils reçoivent les images : ceux vus depuis moins de 30 jours ;
+       à défaut, le dernier vu (moins de 6 mois). Une inscription abandonnée (téléphone remplacé,
+       données du site effacées) cesse ainsi de retenir les photos dans le fichier ; un appareil
+       qui revient plus tard les redemande (il inscrit ce qui lui manque). */
+    let actifs = autres.filter(a => String(a.derniere || '') >= ilYA(JOURS_APPAREIL_ACTIF));
+    if (!actifs.length) {
+      const dernier = autres.filter(a => String(a.derniere || '') >= ilYA(JOURS_APPAREIL_ATTENDU))
+        .sort((x, y) => String(y.derniere || '') > String(x.derniere || '') ? 1 : -1)[0];
+      if (dernier) actifs = [dernier];
+    }
+    const limiteSeul = ilYA(JOURS_PHOTOS_SEUL);
+    const archives = Store.get(CLE_ARCHIVES, {}) || {};
+    const avecBase = typeof RapportDB !== 'undefined' && !!RapportDB.emplacementsImages;
+    let images = (loc && loc.images) || new Set();
+    if (avecBase && baseImages()) { try { images = await RapportDB.clesPhotos(); } catch (e) { /* liste d'avant la mise à jour */ } }
+    /* Ce que cet appareil inscrit dans le fichier : pour chaque rapport, la version qu'il
+       a reçue (complets) et, s'il lui en manque, les images qu'il n'a pas (manquants). */
+    const complets = {}, manquants = {};
+    const st = { photos: 0, incomplets: 0, sansPhotos: 0 };
+    const parties = [];
+    for (const r of (f.rapports || [])) {
+      const places = avecBase ? RapportDB.emplacementsImages(r) : [];
+      const archive = !!(archives[r.id] && String(archives[r.id]) >= String(r.maj || ''));
+      /* Ce que les autres attendent de ce rapport : tout (l'un d'eux n'a pas cette version),
+         sinon seulement les images qu'un appareil dit ne pas avoir. Aucun autre appareil
+         connu : les photos des rapports des trois derniers mois (le prochain appareil les aura
+         tout de suite, et redemandera les plus anciennes). */
+      let tout = !autres.length && String(r.maj || r.cree || '') >= limiteSeul;
+      const besoin = new Set();
+      if (!tout) {
+        for (const a of actifs) {
+          if (!(a.complets && a.complets[r.id] === r.maj)) { tout = true; break; }
+          ((a.manquants && a.manquants[r.id]) || []).forEach(id => besoin.add(id));
+        }
+      }
+      const remis = [], manque = [];
+      let portees = 0;
+      for (const e of places) {
+        const v = e.lire();
+        const ici = !!v || (!!e.id && images.has(e.id));
+        if (!ici && e.id) manque.push(e.id);
+        if (tout || (e.id && besoin.has(e.id))) {
+          if (!v && ici) { const d = await RapportDB.lirePhoto(e.id); if (d) { e.ecrire(d); remis.push([e, v]); } }
+          if (e.lire()) portees++;
+        } else if (v) { e.ecrire(''); remis.push([e, v]); }
+      }
+      complets[r.id] = r.maj;
+      if (manque.length && !archive) {            // (archivé ici par le ménage : rien à recevoir)
+        manquants[r.id] = manque;
+        // un autre appareil les détient : elles arriveront au prochain aller-retour
+        const detenues = (a) => a.complets && a.complets[r.id] === r.maj && manque.some(id => ((a.manquants && a.manquants[r.id]) || []).indexOf(id) < 0);
+        if (actifs.some(detenues)) st.incomplets++;
+      }
+      st.photos += portees;
+      if (places.length && !portees) st.sansPhotos++;
+      parties.push((parties.length ? ',' : '') + JSON.stringify(r));
+      remis.forEach(x => x[0].ecrire(x[1]));
+    }
+    f.appareils[moi.id] = { nom: moi.nom, derniere: quand, complets: complets, manquants: manquants };
+    Store.set(CLE_APPAREILS, f.appareils);
+    res.stats.fichier = st;
+    const tete = '{"type":"synchro-bfr","version":2,"ecrit":' + JSON.stringify(quand) + ',"appareils":' + JSON.stringify(f.appareils) + ',"rapports":[';
+    const fin = '],"fiches":' + JSON.stringify(f.fiches || []) + ',"techniciens":' + JSON.stringify(f.techniciens || []) +
+      ',"annuaire":' + JSON.stringify(f.annuaire || {}) + ',"reglages":' + JSON.stringify(f.reglages || {}) + ',"supprimes":' + JSON.stringify(f.supprimes || {}) + '}';
+    return new Blob([tete].concat(parties, [fin]), { type: 'application/json' });
   }
   function resumeSynchro(res) {
     const st = res.stats, l = [];
@@ -4206,7 +4943,14 @@
     l.push(recus.length ? 'Reçu sur cet appareil : ' + recus.join(', ') + '.' : 'Rien de nouveau à recevoir.');
     const supp = (r.supprimes || 0) + (fi.supprimes || 0) + (te.supprimes || 0);
     if (supp) l.push(p(supp, 'élément supprimé', 'éléments supprimés') + ' ici (supprimé(s) sur l\'autre appareil).');
-    if (r.doublons) l.push(p(r.doublons, 'intervention en double retirée', 'interventions en double retirées') + ' (même fiche du SAV, restée vide).');
+    if (st.annuaire && st.annuaire.retirees) l.push(p(st.annuaire.retirees, 'fiche d\'annuaire réinitialisée', 'fiches d\'annuaire réinitialisées') + ' ici (réinitialisée(s) sur l\'autre appareil).');
+    if (r.doublons) l.push(p(r.doublons, 'intervention en double retirée', 'interventions en double retirées') + ' (même fiche du SAV, restée telle que reçue).');
+    if ((r.renumerotes || []).length) l.push(p(r.renumerotes.length, 'rapport renuméroté', 'rapports renumérotés') + ' (même numéro sur deux appareils) : ' + r.renumerotes.join(', ') + '.');
+    if ((r.memeNumero || []).length) l.push('Attention : deux rapports portent le numéro ' + r.memeNumero.filter((x, i, t) => t.indexOf(x) === i).join(', ') + ' ; à renuméroter à la main.');
+    if (r.restaures) l.push(p(r.restaures, 'rapport rétabli depuis une sauvegarde', 'rapports rétablis depuis une sauvegarde') + ' : remis dans le fichier commun.');
+    const fc = st.fichier || {};
+    if (fc.incomplets) l.push(p(fc.incomplets, 'rapport est arrivé', 'rapports sont arrivés') + ' sans toutes ses photos : synchronisez l\'autre appareil, puis de nouveau celui-ci.');
+    if (fc.photos) l.push('Le fichier commun transporte ' + p(fc.photos, 'image', 'images') + ' que l\'autre appareil n\'a pas encore.');
     const envoyes = (r.envoyes || 0) + (fi.envoyes || 0) + (te.envoyes || 0);
     l.push(envoyes ? p(envoyes, 'élément de cet appareil ajouté', 'éléments de cet appareil ajoutés') + ' au fichier commun.' : 'Le fichier commun avait déjà tout ce que contient cet appareil.');
     return l;
@@ -4325,10 +5069,8 @@
 
   /* Contenu de cet appareil au format du fichier commun, sans rien modifier ici. */
   async function fichierLocalSynchro(opts) {
-    const res = fusionSynchro(await etatLocalSynchro(opts), {}, opts);
-    const moi = appareilCourant();
-    res.fichier.appareils[moi.id] = { nom: moi.nom, derniere: new Date().toISOString() };
-    return new Blob([JSON.stringify(res.fichier)], { type: 'application/json' });
+    const loc = await etatLocalSynchro(opts);
+    return ecrireFichierCommun(fusionSynchro(loc, {}, opts), loc);
   }
 
   /* ---------- Écran « Synchroniser » ---------- */
@@ -4343,7 +5085,7 @@
     Ouvrir.ouvrir(null, `<div class="panel">
       <div class="grab"></div><h3>Synchroniser PC ⇄ téléphone</h3>
       <p class="sub">Un <strong>fichier commun</strong>, rangé dans un dossier que vos appareils voient tous
-        (OneDrive, iCloud Drive, Google Drive…), garde la même chose partout : rapports et photos, fiches SAV,
+        (OneDrive, iCloud Drive, Google Drive…), met la même chose sur chacun : rapports et photos, fiches SAV,
         annuaire, techniciens, réglages. Pas d'e-mail, pas de serveur.</p>
       <div class="sync-etat" id="syncEtat">${info && info.derniere
         ? 'Dernière synchro de cet appareil : ' + esc(Report.frDate(info.derniere.slice(0, 10))) + ' à ' + esc(Report.heureFr(info.derniere)) + (info.avec ? ' (fichier partagé avec : ' + esc(info.avec) + ')' : '')
@@ -4354,15 +5096,23 @@
       <div id="syncResultat" class="sync-resultat" hidden></div>
       <details class="sync-aide"><summary>Comment faire ?</summary>
         <ol class="liste" style="font-size:13.5px">
-          <li><strong>Première fois</strong>, sur l'appareil qui a le plus de données : « Créer le fichier commun » et rangez-le dans votre OneDrive (ou iCloud Drive, Google Drive).</li>
-          <li><strong>Sur le PC</strong> (Chrome ou Edge) : choisissez une fois le <em>dossier partagé</em>, puis « Synchroniser maintenant ». L'application réunit tous les fichiers de synchro du dossier en un seul.</li>
-          <li><strong>Sur un téléphone Android</strong> : choisissez le fichier commun dans OneDrive (le téléphone se met à jour), puis « Envoyer vers OneDrive… » dans le dossier partagé (Android ne laisse pas une application web écrire dans OneDrive).</li>
-          <li><strong>Sur un iPhone</strong> : « Ouvrir le fichier commun » (dans Fichiers → OneDrive…), puis « Enregistrer le fichier commun »
-            au <em>même endroit</em> en le remplaçant (iPhone : Enregistrer dans Fichiers → même dossier → Remplacer).</li>
-          <li>Synchronisez l'appareil où vous avez travaillé, puis l'autre : ils ont alors exactement la même chose, sans doublon.</li>
+          <li><strong>Sur le PC</strong> (Chrome ou Edge) : « Choisir le dossier partagé (OneDrive…) et synchroniser », une fois ; ensuite « Synchroniser maintenant ».
+            La première fois, le fichier commun « ${NOM_SYNCHRO} » est créé dans ce dossier. L'application réunit tous les fichiers de synchro du dossier en un seul.</li>
+          <li><strong>Sur un téléphone Android</strong> : « Choisir le fichier et mettre à jour » (le fichier commun, dans OneDrive) : le téléphone reçoit ce qui a été fait ailleurs.
+            Puis « Envoyer vers OneDrive… » et rangez le fichier dans le dossier partagé (Android ne laisse pas une application web écrire elle-même dans OneDrive) ;
+            ou « Enregistrer sur le téléphone », puis déplacez le fichier.</li>
+          <li><strong>Sur un iPhone</strong> : « Choisir le fichier et mettre à jour » (Fichiers → OneDrive…), puis « Enregistrer le fichier commun »
+            au <em>même endroit</em>, à la place de l'ancien (Enregistrer dans Fichiers → même dossier → Remplacer).</li>
+          <li>Synchronisez l'appareil où vous avez travaillé, puis l'autre : ils ont alors la même chose, sans doublon.</li>
         </ol>
-        <p class="small">Bluetooth : une application web ne peut pas l'utiliser sur iPhone, et Windows n'envoie pas de fichier à un iPhone par Bluetooth ;
-          le dossier partagé fait le même travail. Sur Android, le menu Partager propose aussi « Partage à proximité ».</p>
+        <p class="small"><strong>Ce que fait la fusion.</strong> Pour chaque rapport, fiche ou contact, la version la plus récente est gardée ; ce qui est supprimé d'un côté l'est de l'autre.
+          Les réglages sont réunis un par un : une case remplie n'est jamais vidée par l'autre appareil, et « Mes informations » ne sont complétées que s'il s'agit de la même personne.
+          Deux rapports portant le même numéro : le plus récent est renuméroté, et c'est annoncé.</p>
+        <p class="small"><strong>Les photos</strong> ne voyagent dans le fichier que tant que l'autre appareil ne les a pas reçues : le fichier reste léger.
+          Ce n'est donc pas une sauvegarde : pour cela, Menu → « Exporter la sauvegarde ». Un nouvel appareil reçoit d'abord les rapports, puis leurs photos au tour suivant
+          (synchronisez l'ancien appareil, puis de nouveau le nouveau).</p>
+        <p class="small">Mettez l'application à jour sur les deux appareils (Menu → Actualiser) avant de synchroniser. Bluetooth : une application web ne peut pas l'utiliser sur iPhone,
+          et Windows n'envoie pas de fichier à un iPhone par Bluetooth ; le dossier partagé fait le même travail. Sur Android, le menu Partager propose aussi « Partage à proximité ».</p>
       </details>
       <button class="btn grey wide" style="margin-top:12px" data-a="fermer">Fermer</button></div>`, async (panneau) => {
       const zone = $('#syncActions', panneau), resultat = $('#syncResultat', panneau);
@@ -4494,12 +5244,13 @@
           const noms = [];
           for await (const [nom, e] of d.entries()) { if (e.kind === 'file' && FICHIERS_SYNCHRO.test(nom)) noms.push(nom); }
           let r = null, lus = 0;
-          const illisibles = [];
+          const illisibles = [], resumes = [];
           for (const nom of noms) {
             try {
               const texte = (await (await (await d.getFileHandle(nom)).getFile()).text()).replace(/^\uFEFF/, '');
               if (!texte.trim()) continue;
               r = await synchroniserAvec(texte, opts()); lus++;
+              resumes.push({ nom: nom, resume: r.resume });
             } catch (e) { illisibles.push(nom); }
           }
           if (!r) r = await synchroniserAvec('', opts());
@@ -4509,6 +5260,13 @@
           for (const nom of noms) {
             if (nom.toLowerCase() === NOM_SYNCHRO || illisibles.indexOf(nom) >= 0) continue;
             try { await d.removeEntry(nom); retires++; } catch (e) { /* fichier gardé */ }
+          }
+          /* Plusieurs fichiers lus : ce que chacun a apporté (avant, seul le dernier était résumé). */
+          if (lus > 1) {
+            const envoi = /^Le fichier commun (avait déjà|transporte)|de cet appareil ajouté/;
+            const lignes = resumes.map(x => '« ' + x.nom + ' » — ' + x.resume[0]);
+            resumes.forEach(x => x.resume.slice(1).forEach(l => { if (!envoi.test(l) && lignes.indexOf(l) < 0) lignes.push(l); }));
+            r.resume = lignes.concat(r.resume.slice(1).filter(l => envoi.test(l)));
           }
           r.resume = (lus > 1 ? [lus + ' fichiers de synchro réunis en un seul.'] : []).concat(r.resume)
             .concat(illisibles.length ? ['Fichier(s) illisible(s), laissé(s) en place : ' + illisibles.join(', ')] : [])
@@ -4648,9 +5406,20 @@
         <p class="small">Ces coordonnées restent dans le téléphone et servent à chaque intervention.</p>
       </div>
 
+      <div class="card" id="cardTraduction"><h2>Traduction du rapport</h2>
+        <p class="small">Rapport dans la langue du client (case « Traduire le rapport » de <em>Client &amp; machine</em>) : les libellés du rapport sont toujours traduits par l'application.
+          Pour les <strong>commentaires saisis</strong> : ${Traduction.integre()
+            ? 'cet appareil a son propre traducteur (Chrome), rien n\'est envoyé à l\'extérieur.'
+            : 'cet appareil n\'a pas de traducteur intégré ; sans l\'option ci-dessous, ils restent en français.'}</p>
+        <label class="agreement"><input type="checkbox" id="chkTraduction" ${S.traduction && S.traduction.enLigne ? 'checked' : ''}>
+          <span><strong>Traduire les commentaires par un service en ligne</strong> (MyMemory) quand l'appareil ne sait pas le faire<br>
+          <small>Il faut du réseau. Les textes saisis sont envoyés à ce service (Italie) ; le client, le contact, le lieu, la machine et le n° de série sont masqués avant l'envoi,
+          pas les autres noms écrits dans le texte. Gratuit jusqu'à environ 5 000 caractères par jour.</small></span></label>
+      </div>
+
       <div class="card" id="cardCorrecteur"><h2>Correcteur d'orthographe</h2>
         <p class="small">Bouton <strong>Corriger</strong> sous les textes : les fautes sont surlignées, chacune avec sa correction à accepter.
-          De base, le correcteur de l'application (accents, pluriels, participes, majuscules) travaille dans le téléphone.</p>
+          De base, le correcteur de l'application (accents des termes techniques, apostrophes, majuscules) travaille dans le téléphone ; il ne change jamais un texte de lui-même.</p>
         <label class="agreement"><input type="checkbox" id="chkCorrecteur" ${S.correcteur && S.correcteur.enLigne ? 'checked' : ''}>
           <span><strong>Vérifier aussi les accords et toute l'orthographe</strong> (LanguageTool, en ligne)<br>
           <small>Le texte vérifié est envoyé au correcteur LanguageTool (Allemagne), seulement quand vous touchez « Corriger » ; il n'est pas conservé.</small></span></label>
@@ -4780,6 +5549,13 @@
          (écran, menu et rangement des données changent). */
       // correcteur en ligne : enregistré tout de suite
       panneau.addEventListener('change', (ev) => {
+        if (ev.target.id === 'chkTraduction') {      // traduction en ligne : enregistrée tout de suite
+          S.traduction = Object.assign({}, S.traduction, { enLigne: !!ev.target.checked });
+          Store.set(K.settings, S);
+          Cache.cleTrad = '';
+          toast(ev.target.checked ? 'Traduction en ligne activée : les commentaires seront envoyés au service de traduction' : 'Traduction en ligne désactivée', 3500);
+          return;
+        }
         if (ev.target.id !== 'chkCorrecteur') return;
         S.correcteur = Object.assign({}, S.correcteur, { enLigne: !!ev.target.checked });
         Store.set(K.settings, S);
@@ -4841,6 +5617,7 @@
           catch (e) { res = { n: 0, erreur: 'Lecture impossible : ' + ((e && e.message) || e) }; }
           champ.value = '';
           if (!res.n) { toast(res.erreur || 'Fichier illisible', 5000); return; }
+          Store.set('sav3.listeMaj', new Date().toISOString());
           toast((res.contacts ? res.contacts + ' contact(s) pour ' + res.clients + ' client(s)' : res.n + ' client(s)') + ' chargé(s)' +
             (res.completes ? ', adresse ou logo repris de l\'ancienne liste pour ' + res.completes : '') +
             (res.logos ? ', ' + res.logos + ' logo(s)' : '') +
@@ -5424,9 +6201,10 @@
         const btnResetFiche = ev.target.closest('[data-a="reinitialiser-fiche"]');
         if (btnResetFiche) {
           const nom = ($('#annNom', zoneCorps).value || '').trim();
-          Dialogue.confirmer('Supprimer les données locales enregistrées pour « ' + nom + ' » et revenir aux données d\'origine ?', { ok: 'Réinitialiser', danger: true }).then((oui) => {
+          Dialogue.confirmer('Supprimer les données enregistrées pour « ' + nom + ' » et revenir aux données d\'origine ?\nÀ la prochaine synchronisation, elles seront retirées aussi de l\'autre appareil.', { ok: 'Réinitialiser', danger: true }).then((oui) => {
             if (!oui) return;
             Clients.oublier(nom);
+            noterSuppression('c', Clients.cle(nom));      // sinon elle revenait à la synchro suivante
             toast('Fiche ' + nom + ' réinitialisée');
             afficherListe();
           });
@@ -5550,7 +6328,10 @@
        coupé en fin de ligne (morceaux suivants recollés, du plus court au plus long). */
     function codesDans(texte) {
       let t = String(texte || '');
-      if (/fiche%3D/i.test(t)) { try { t = decodeURIComponent(t); } catch (_) {} }
+      /* Lien encodé par la messagerie : chaque suite de « %xx » est décodée à part. Avant, tout
+         le message passait par decodeURIComponent : un simple « 60 % » dans le texte le faisait
+         échouer, et la fiche n'était pas trouvée. */
+      if (/fiche%3D/i.test(t)) t = t.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => { try { return decodeURIComponent(m); } catch (_) { return m; } });
       const out = [];
       const m = /fiche=([zj][A-Za-z0-9_-]{8,})/.exec(t);
       if (m) {
@@ -6284,7 +7065,7 @@
       sauver(true);
       R = nouvelleIntervention();
       R.typeIntervention = 'sav';
-      Store.set(K.rapport, R);
+      ecrireRapportLocal();
       rendreTout();
       window.scrollTo(0, 0);
       toast('Nouvelle fiche d\'intervention');
@@ -6320,7 +7101,7 @@
           if (!r) return;
           sauver(true);
           R = fusion(nouvelleIntervention(), r);
-          Store.set(K.rapport, R);
+          ecrireRapportLocal();
           panneau.closest('.sheet').remove();
           rendreTout();
           toast('Fiche rouverte');
@@ -6470,6 +7251,7 @@
   }
 
   async function creerDepuisFiche(f, moiIdx) {
+    const dejaFaite = !!Fiche.dejaCreee(f.id);
     if (!rapportVierge(R)) {
       const enCours = R.chrono && R.chrono.debut && !R.chrono.fin;
       const q = enCours
@@ -6538,12 +7320,17 @@
     if ((f.copiesRapport || []).length) r.copies = f.copiesRapport.join(', ');
     r.fiche = { id: f.id, numero: f.numero || '', par: f.par || {}, cree: f.cree || '', consignes: f.consignes || '', datePrevue: f.date || '',
       recueLe: new Date().toISOString() };
+    // créée exprès en plus d'une intervention déjà faite pour cette fiche : jamais un « doublon »
+    if (dejaFaite) r.fiche.suite = true;
     R = r;
     Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
-    Store.set(K.rapport, R);
+    ecrireRapportLocal();
     Fiche.oublier(f.id);
     sauver(true);
     rendreTout();
+    // état de départ : tant que rien n'est saisi, la synchro la reconnaît « telle que reçue »
+    R.fiche.empreinte0 = empreinteSaisie(R);
+    sauver(true);
     window.scrollTo(0, 0);
     toast('Intervention créée depuis la fiche — N° ' + R.numero, 3500);
     if (prerempli || !Report.nomComplet(S.technicien)) setTimeout(() => feuilleIdentite(true), 600);
@@ -6588,6 +7375,8 @@
       <button class="menu-item" data-a="historique"><span class="ico">${(ICO.folder && ICO.folder(18)) || ''}</span><span>Fiches préparées (${liste.length})<small>Rouvrir, modifier, renvoyer</small></span></button>
       <button class="menu-item" data-a="techniciens"><span class="ico">${(ICO.users && ICO.users(18)) || ''}</span><span>Mes techniciens (${listeTechniciens().length})<small>Votre liste, rangée par site : ajouter, modifier, retirer</small></span></button>
       <button class="menu-item" data-a="synchro"><span class="ico">${(ICO.sync && ICO.sync(18)) || ''}</span><span>Synchroniser PC ⇄ téléphone<small>${esc(texteDerniereSynchro())}</small></span></button>
+      <button class="menu-item" data-a="export"><span class="ico">${(ICO.package && ICO.package(18)) || ''}</span><span>Exporter la sauvegarde (JSON)<small>Fiches préparées, techniciens, annuaire, réglages</small></span></button>
+      <button class="menu-item" data-a="import"><span class="ico">${(ICO.download && ICO.download(18)) || ''}</span><span>Importer une sauvegarde</span></button>
       <button class="menu-item" data-a="identite"><span class="ico">${(ICO.user && ICO.user(18)) || ''}</span><span>Mes informations<small>${esc(Report.nomComplet(S.technicien) || 'nom, téléphone, e-mail à renseigner')}</small></span></button>
       <button class="menu-item" data-a="annuaire"><span class="ico">${(ICO.users && ICO.users(18)) || ''}</span><span>Annuaire clients<small>Consulter, modifier ou ajouter un client</small></span></button>
       <button class="menu-item" data-a="reglages"><span class="ico">${(ICO.gear && ICO.gear(18)) || ''}</span><span>Réglages<small>Rôle, adresse de l'application, société</small></span></button>
@@ -6640,7 +7429,7 @@
             R.numeroAuto = true;
             R.typeIntervention = 'sav';
             Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
-            Store.set(K.rapport, R);
+            ecrireRapportLocal();
             // pas d'enregistrement en base tant que le rapport est vierge (voir rapportVierge)
             rendreTout();
             toast('Nouvelle intervention — N° ' + R.numero);
@@ -6657,85 +7446,25 @@
             r.onload = async () => {
               try {
                 const d = JSON.parse(r.result);
-                let nbImportes = 0;
-                let nbPhotosTotal = 0;
-
-                if (d.reglages) {
-                  S = fusion(settingsDefaut, d.reglages);
-                  Store.set(K.settings, S);
+                if (!d || typeof d !== 'object' || d.type === 'synchro-bfr') {
+                  toast(d && d.type === 'synchro-bfr' ? 'C\'est le fichier de synchronisation : ouvrez-le depuis « Synchroniser »' : 'Fichier invalide : ce n\'est pas une sauvegarde', 5000);
+                  return;
                 }
-
-                const listeRapports = Array.isArray(d.rapports)
-                  ? d.rapports
-                  : (Array.isArray(d) ? d : null);
-
-                if (listeRapports && listeRapports.length) {
-                  for (const rep of listeRapports) {
-                    if (rep && (rep.id || rep.numero)) {
-                      if (typeof RapportDB !== 'undefined') {
-                        await RapportDB.sauverRapport(rep);
-                        await RapportDB.restaurerPhotos(rep);
-                      }
-                      nbImportes++;
-                      nbPhotosTotal += (rep.evenements || []).reduce((acc, e) => acc + ((e.photos || []).filter(p => p && p.dataUrl).length), 0);
-                      nbPhotosTotal += (rep.photosLibres || []).filter(p => p && p.dataUrl).length;
-                      if (rep.pieces) nbPhotosTotal += rep.pieces.filter(p => p && p.photo).length;
-                    }
-                  }
-                  const existants = Store.get(K.rapports, []);
-                  listeRapports.forEach(rep => {
-                    const idx = existants.findIndex(x => x.id === rep.id);
-                    if (idx >= 0) existants[idx] = rep; else existants.unshift(rep);
-                  });
-                  ecrireHistoriqueLocal(existants);
-                }
-
-                const rapActif = d.rapport || (!listeRapports && (d.id || d.numero || d.evenements) ? d : null);
-                if (rapActif) {
-                  if (typeof RapportDB !== 'undefined') {
-                    await RapportDB.sauverRapport(rapActif);
-                    await RapportDB.restaurerPhotos(rapActif);
-                  }
-                  R = fusion(nouvelleIntervention(), rapActif);
-                  Store.set(K.rapport, R);
-                  if (typeof RapportDB !== 'undefined') {
-                    await RapportDB.sauverRapport(R);
-                  }
-                  nbImportes = Math.max(nbImportes, 1);
-                  const phR = (R.evenements || []).reduce((acc, e) => acc + ((e.photos || []).filter(p => p && p.dataUrl).length), 0)
-                    + (R.photosLibres || []).filter(p => p && p.dataUrl).length;
-                  if (!listeRapports) nbPhotosTotal = phR;
-                } else if (listeRapports && listeRapports.length) {
-                  const premier = listeRapports[0];
-                  if (typeof RapportDB !== 'undefined') {
-                    await RapportDB.restaurerPhotos(premier);
-                  }
-                  R = fusion(nouvelleIntervention(), premier);
-                  Store.set(K.rapport, R);
-                  if (typeof RapportDB !== 'undefined') {
-                    await RapportDB.sauverRapport(R);
-                  }
-                }
-
-                /* Annuaire : fiches complétées sur le terrain (les plus récentes gagnent) et,
-                   si ce téléphone n'en a pas encore, la liste clients de la sauvegarde. */
-                let nbFiches = 0, nbClientsListe = 0;
-                if (d.annuaire && typeof d.annuaire === 'object') {
-                  nbFiches = Clients.fusionnerFiches(d.annuaire.fiches);
-                  if (Array.isArray(d.annuaire.liste) && d.annuaire.liste.length && !Clients.utiliseListeImportee()) {
-                    const liste = d.annuaire.liste.slice();
-                    if (Array.isArray(d.annuaire.techniciens)) liste.techniciens = d.annuaire.techniciens;
-                    nbClientsListe = await Clients.importer(liste);
-                  }
-                }
-
-                Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
-                rendreTout();
-                const morceaux = [nbImportes + ' intervention(s)'];
-                if (nbPhotosTotal > 0) morceaux.push(nbPhotosTotal + ' photo(s) rétablie(s)');
-                if (nbClientsListe) morceaux.push(nbClientsListe + ' fiche(s) de la liste clients');
-                if (nbFiches) morceaux.push(nbFiches + ' fiche(s) d\'annuaire');
-                toast('Sauvegarde importée (' + morceaux.join(', ') + ')', 4000);
+                const roleAvant = S.role || '';
+                const bl = await importerSauvegarde(d);
+                const morceaux = [bl.rapports + ' intervention(s)'];
+                if (bl.photos > 0) morceaux.push(bl.photos + ' photo(s) rétablie(s)');
+                if (bl.fiches) morceaux.push(bl.fiches + ' fiche(s) SAV');
+                if (bl.clients) morceaux.push(bl.clients + ' fiche(s) de la liste clients');
+                if (bl.annuaire) morceaux.push(bl.annuaire + ' fiche(s) d\'annuaire');
+                if (bl.reglages) morceaux.push('réglages repris');
+                const lignes = ['Sauvegarde importée (' + morceaux.join(', ') + ').'];
+                if (bl.conserves) lignes.push(bl.conserves + ' rapport(s) déjà présent(s) dans une version plus récente : conservé(s) tel(s) quel(s).');
+                if (!RSAV && bl.rapports && !bl.ouvert) lignes.push('L\'intervention en cours reste ouverte ; les rapports importés sont dans « Rapports enregistrés ».');
+                if (lignes.length > 1) await Dialogue.informer(lignes.join('\n'));
+                else toast(lignes[0], 4000);
+                // le rôle de l'appareil a changé avec les réglages : l'écran correspondant est rechargé
+                if (bl.reglages && (S.role || '') !== roleAvant) location.reload();
               } catch (err) {
                 console.error(err);
                 toast('Fichier invalide : impossible de lire la sauvegarde');
@@ -6840,7 +7569,7 @@
             R = fusion(nouvelleIntervention(), r);
             if (r.numeroAuto === undefined) R.numeroAuto = false;
             Cache.pdf = Cache.docx = null; Cache.clePdf = Cache.cleDocx = Cache.cleTrad = '';
-            Store.set(K.rapport, R);
+            ecrireRapportLocal();
             if (typeof RapportDB !== 'undefined') await RapportDB.sauverRapport(R);
           }
           const feuille = panneau.closest('.sheet');
@@ -6896,18 +7625,22 @@
       : `<p class="sub">Une fois pour toutes : Menu → <strong>Mes informations</strong> (nom, téléphone, e-mail) — ces coordonnées restent dans le téléphone et partent dans tous vos rapports.</p>
       <p class="sub">Puis quatre gestes, dans l'ordre de l'intervention.</p>
       <ol class="liste" style="font-size:14px">
-        <li><strong>Démarrer</strong> — appuyez sur « Démarrer l'intervention » en haut : l'heure de début est enregistrée. Pause possible (repas, attente pièce) ; une pause le soir reprise le lendemain ouvre une nouvelle journée.</li>
+        <li><strong>Démarrer</strong> — appuyez sur « Démarrer l'intervention » en haut : l'heure de début est enregistrée, et le rapport est daté de ce jour-là (même préparé à l'avance). Pause possible (repas, attente pièce) ; une pause le soir reprise le lendemain ouvre une nouvelle journée.</li>
         <li><strong>Ajouter un évènement</strong> — <em>Travail réalisé</em> (ce que vous avez fait, avec son résultat), <em>Constat</em> (ce que vous avez observé, avec sa priorité), <em>Demande client</em> (devis de pièces ou d'intervention, audit, modification… avec le demandeur et le délai souhaité) ou <em>Formation</em> (opérateurs formés : programme, évaluation, signature de chacun). Texte écrit ou dicté, photo annotée au doigt.</li>
-        <li><strong>Point client</strong> — en fin d'intervention, expliquez le déroulé puis faites signer le client sur l'écran.</li>
-        <li><strong>Soumettre le rapport</strong> — le PDF (et la version Word) partent par e-mail au client et au responsable SAV. Vos nom et coordonnées figurent dans le bloc de signature.</li>
+        <li><strong>Point client</strong> — en fin d'intervention (« Terminer » demande si les travaux sont terminés), expliquez le déroulé puis faites signer le client sur l'écran : il coche la case d'accord, puis signe.</li>
+        <li><strong>Soumettre le rapport</strong> — le PDF est prêt à être partagé ou joint à l'e-mail pour le client et le responsable SAV ; la version Word se télécharge à part. Vos nom et coordonnées figurent dans le bloc de signature.</li>
       </ol>
-      <p class="small"><strong>Orthographe :</strong> bouton <em>Corriger</em> sous les textes ; les accords et toute l'orthographe s'activent dans Réglages → Correcteur.</p>
-      <p class="small"><strong>Heures :</strong> une pause oubliée se rattrape dans <em>Ajuster</em> (champ « Pause », en minutes) ; elle est déduite et imprimée à côté des horaires.</p>
-      <p class="small"><strong>PC et téléphone :</strong> Menu → <em>Synchroniser PC ⇄ téléphone</em>. Un fichier commun rangé dans votre OneDrive / iCloud Drive / Google Drive garde la même chose sur les deux, sans doublon et sans e-mail.</p>
+      <p class="small"><strong>Orthographe :</strong> bouton <em>Corriger</em> sous les textes : il propose, vous décidez ; aucun texte n'est modifié sans vous. Les accords et toute l'orthographe s'activent dans Réglages → Correcteur.</p>
+      <p class="small"><strong>Heures :</strong> une pause oubliée se rattrape dans <em>Ajuster</em> (champ « Pause », en minutes) ; elle est déduite et imprimée à côté des horaires. Rien n'est changé tant que vous n'avez pas touché « Enregistrer ».</p>
+      <p class="small"><strong>Photos complémentaires :</strong> vue d'ensemble, plaque de la machine… dans la carte du même nom, sous les pièces ; elles sont imprimées à la fin du rapport.</p>
+      <p class="small"><strong>PC et téléphone :</strong> Menu → <em>Synchroniser PC ⇄ téléphone</em>. Un fichier commun rangé dans votre OneDrive / iCloud Drive / Google Drive met la même chose sur les deux, sans doublon et sans e-mail (« Comment faire ? » dans cet écran).</p>
+      <p class="small"><strong>Sauvegarde :</strong> Menu → <em>Exporter la sauvegarde</em> (tout, avec les photos). À l'import, rien de plus récent n'est remplacé et vos réglages ne sont repris qu'avec votre accord.</p>
       <p class="small"><strong>Fiche préparée par le SAV :</strong> touchez le lien de l'intervention » : tout est déjà rempli. Pour chaque pièce préparée, indiquez « Laissée sur site » ou « Rapportée ».
         iPhone avec l'application sur l'écran d'accueil : « Copier la fiche », puis Menu → Recevoir une fiche.</p>`}
       <div class="sep"></div>
-      <p class="small"><strong>Client étranger :</strong> dans <em>Client &amp; machine</em>, cochez « Traduire le rapport dans la langue du client » et choisissez la langue (anglais, allemand, néerlandais, espagnol, italien, portugais). Le mail part alors avec <strong>deux rapports</strong> : le français et la version traduite. La langue est retenue pour ce client. Un appui sur « Préparer la langue sur ce téléphone » (au bureau, en Wi-Fi) rend la traduction disponible même hors connexion.</p>
+      <p class="small"><strong>Client étranger :</strong> dans <em>Client &amp; machine</em>, cochez « Traduire le rapport dans la langue du client » et choisissez la langue (anglais, allemand, néerlandais, espagnol, italien, portugais). Deux rapports sont alors créés : le français et la version du client. La langue est retenue pour ce client.
+        Les libellés du rapport sont toujours traduits. Les commentaires que vous saisissez le sont par le traducteur de l'appareil quand il en a un (Chrome sur ordinateur : « Préparer la langue sur cet appareil », une fois, puis même hors connexion) ;
+        sinon, seulement si vous activez <em>Réglages → Traduction du rapport → service en ligne</em> (il faut du réseau, et les textes sont envoyés à ce service). L'écran d'envoi dit combien de textes ont été traduits.</p>
       ${RSAV ? '' : '<p class="small">Un évènement reste modifiable à tout moment : appuyez dessus pour reprendre l\'assistant.</p>'}
       <p class="small"><strong>Installation :</strong> dans Chrome, menu ⋮ → « Ajouter à l'écran d'accueil ». L'application fonctionne ensuite hors connexion.</p>
       <p class="small"><strong>Version de l'application :</strong> <span id="versionAppli">${self.SAV_VERSION || 'non versionnée'} (${self.SAV_DATE || '25/09/2026'})</span> — si l'application ne se met pas à jour, ce numéro (au support) dit quelle version tourne sur ce téléphone.</p>
@@ -7107,6 +7840,7 @@
       if (t.closest && t.closest('.sheet, .assistant')) return;
       if (t.dataset && t.dataset.k) {
         setPath(R, t.dataset.k, t.value); planifier();
+        if (t.dataset.k === 'faitLe') R.faitLeAuto = false;
         if (RSAV && /^envoi\./.test(t.dataset.k)) majManqueFiche();
       }
     });
@@ -7240,6 +7974,7 @@
           const i2 = (R.pieces || []).findIndex(p => p.id === id);
           if (i2 < 0) return;
           R.pieces.splice(i2, 1);
+          if (typeof RapportDB !== 'undefined') RapportDB.supprimerPhoto('pc_' + id);
           planifier(); rendreTout();
           toast('Pièce supprimée');
         });
@@ -7249,7 +7984,9 @@
         Dialogue.confirmer('Effacer la signature du client ?', { ok: 'Effacer', danger: true }).then((oui) => {
           if (!oui) return;
           R.signatureClient = { nom: '', fonction: '', dataUrl: '', date: '', heure: '' };
-          R.statut = R.chrono.fin ? 'terminé' : R.statut;
+          // le rapport n'est plus « signé » : il retrouve l'état que donne le chrono
+          R.statut = R.chrono.fin ? 'terminé' : ((R.chrono.debut || (R.jours || []).length) ? 'en cours' : 'brouillon');
+          if (typeof RapportDB !== 'undefined') RapportDB.supprimerPhoto('sig_client_' + R.id);
           planifier(); rendreTout();
         });
       }
@@ -7294,6 +8031,11 @@
       return todayISO(d) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     };
     if (!Array.isArray(R.jours)) R.jours = [];
+    /* Brouillon : rien ne touche au rapport avant « Enregistrer ». Avant, cocher « plusieurs
+       jours » réécrivait la journée (pause de 60 min d'office) et « Annuler » n'annulait rien. */
+    const B = { multi: !!R.multiJours, jours: JSON.parse(JSON.stringify(R.jours)) };
+    const totalBrouillon = () => B.jours.reduce((t, j) => t + Report.msJour(j), 0) + ((c.jourEnCours && c.debut) ? Report.dureeMs(c) : 0);
+    const texteTotal = () => { const t = totalBrouillon(); return (Report.formatDuree(t) || '0 min') + ' (' + Report.dureeDecimale(t) + ' h)'; };
     // pause de la journée unique : celle notée avec le chrono (bouton Pause), en minutes
     const pauseNotee = c.debut ? Report.jourDepuisChrono(c, c.fin || null).pauseMinutes : 0;
 
@@ -7315,10 +8057,9 @@
     function rafraichirJoursDOM(pEl) {
       const zone = $('#listeJours', pEl);
       if (!zone) return;
-      zone.innerHTML = (R.jours || []).map((j, idx) => {
+      zone.innerHTML = B.jours.map((j, idx) => {
         recalculerJour(j);
-        const dh = j.dureeHeures || 0;
-        const durLabel = dh > 0 ? (Math.floor(dh) + ' h ' + pad2(Math.round((dh % 1) * 60)) + ' (' + dh.toFixed(2).replace('.', ',') + ' h)') : '0 min';
+        const durLabel = j.dureeMs > 0 ? Report.texteDureeJour(Report.msJour(j)) : '0 min';
         return `
         <div class="card" style="margin:0;padding:12px;background:var(--fond,#f8fafc);border:1px solid var(--bord,#e2e8f0);position:relative">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -7341,13 +8082,10 @@
       }).join('') || '<p class="small">Aucune journée enregistrée pour le moment. Cliquez sur « Ajouter une journée » ci-dessous.</p>';
 
       const totTxt = $('#totJoursTxt', pEl);
-      if (totTxt) {
-        const tot = duree();
-        totTxt.textContent = (Report.formatDuree(tot) || '0 min') + ' (' + Report.dureeDecimale(tot) + ' h)';
-      }
+      if (totTxt) totTxt.textContent = texteTotal();
     }
 
-    const multi = !!R.multiJours;
+    const multi = B.multi;
 
     Ouvrir.ouvrir(null, `<div class="panel">
       <div class="grab"></div><h3>Ajuster les heures</h3>
@@ -7368,12 +8106,12 @@
       </div>
       <div id="blocMultiJours" ${multi ? '' : 'hidden'}>
         <p class="small">Saisissez les horaires et temps de pause pour chaque journée. Les heures cumulées sont calculées automatiquement.</p>
-        ${(c.jourEnCours && c.debut) ? `<p class="small" style="color:#0369a1"><strong>Journée en cours</strong> depuis ${esc(Report.heureFr(c.debut))} : elle s'ajoutera au relevé à « Terminer » (le total ci-dessous la compte déjà).</p>` : ''}
+        <p class="small" style="color:#0369a1" ${(c.debut && !c.fin) ? '' : 'hidden'}><strong>Journée en cours</strong> depuis ${esc(Report.heureFr(c.debut) || '')} : elle s'ajoutera au relevé à « Terminer » ou à la pause du soir.</p>
         <div id="listeJours" style="display:flex;flex-direction:column;gap:12px;margin:12px 0"></div>
         <button type="button" class="btn sm grey" id="btnAjouterJour">+ Ajouter une journée</button>
         <div style="margin-top:14px;padding:10px 12px;background:#e0f2fe;border-radius:8px;display:flex;justify-content:space-between;align-items:center">
           <span style="font-weight:600;color:#0369a1">Total cumulé :</span>
-          <strong style="font-size:1.1rem;color:#0284c7" id="totJoursTxt">${Report.formatDuree(duree()) || '0 min'} (${Report.dureeDecimale(duree())} h)</strong>
+          <strong style="font-size:1.1rem;color:#0284c7" id="totJoursTxt">${esc(texteTotal())}</strong>
         </div>
       </div>
       <div class="btnrow" style="margin-top:16px"><button class="btn grey" data-a="fermer">Annuler</button>
@@ -7400,23 +8138,20 @@
 
       if (caseMulti) {
         caseMulti.addEventListener('change', () => {
-          R.multiJours = !!caseMulti.checked;
-          if (R.multiJours && R.jours.length === 0) {
-            const j1 = {
-              id: uid('j'),
-              date: R.date || todayISO(),
-              debut: (R.chrono && R.chrono.debut) ? Report.heureFr(R.chrono.debut) : '08:00',
-              fin: (R.chrono && R.chrono.fin) ? Report.heureFr(R.chrono.fin) : '17:00',
-              pauseMinutes: 60,
-              description: ''
-            };
+          B.multi = !!caseMulti.checked;
+          if (B.multi && B.jours.length === 0 && !(c.debut && !c.fin)) {
+            /* Première journée : celle que le chrono a mesurée (mêmes heures, même pause) ;
+               sans chrono, une journée type à corriger. Chrono en marche : pas de journée
+               inventée, la journée en cours rejoindra le relevé à « Terminer ». */
+            const j1 = (c.debut && c.fin)
+              ? Object.assign({ id: uid('j') }, Report.jourDepuisChrono(c, c.fin))
+              : { id: uid('j'), date: R.date || todayISO(), debut: '08:00', fin: '17:00', pauseMinutes: 60, description: '' };
             recalculerJour(j1);
-            R.jours.push(j1);
+            B.jours.push(j1);
           }
-          if (blocMulti) blocMulti.hidden = !R.multiJours;
-          if (blocChrono) blocChrono.hidden = !!R.multiJours;
+          if (blocMulti) blocMulti.hidden = !B.multi;
+          if (blocChrono) blocChrono.hidden = B.multi;
           rafraichirJoursDOM(panneau);
-          planifier();
         });
       }
 
@@ -7424,23 +8159,16 @@
         const jk = e.target.dataset.jK, ji = e.target.dataset.jI;
         if (jk && ji !== undefined) {
           const idx = parseInt(ji, 10);
-          if (R.jours && R.jours[idx]) {
-            R.jours[idx][jk] = (jk === 'pauseMinutes') ? (parseFloat(e.target.value) || 0) : e.target.value;
-            recalculerJour(R.jours[idx]);
+          if (B.jours[idx]) {
+            B.jours[idx][jk] = (jk === 'pauseMinutes') ? (parseFloat(e.target.value) || 0) : e.target.value;
+            recalculerJour(B.jours[idx]);
             const carteJour = e.target.closest('.card');
             if (carteJour) {
               const inDuree = carteJour.querySelector('input[readonly]');
-              if (inDuree) {
-                const dh = R.jours[idx].dureeHeures || 0;
-                inDuree.value = dh > 0 ? (Math.floor(dh) + ' h ' + pad2(Math.round((dh % 1) * 60)) + ' (' + dh.toFixed(2).replace('.', ',') + ' h)') : '0 min';
-              }
+              if (inDuree) inDuree.value = B.jours[idx].dureeMs > 0 ? Report.texteDureeJour(Report.msJour(B.jours[idx])) : '0 min';
             }
             const totTxt = $('#totJoursTxt', panneau);
-            if (totTxt) {
-              const tot = duree();
-              totTxt.textContent = (Report.formatDuree(tot) || '0 min') + ' (' + Report.dureeDecimale(tot) + ' h)';
-            }
-            planifier();
+            if (totTxt) totTxt.textContent = texteTotal();
           }
         }
       });
@@ -7448,8 +8176,7 @@
       panneau.addEventListener('click', (e) => {
         const btnJ = e.target.closest('#btnAjouterJour');
         if (btnJ) {
-          if (!Array.isArray(R.jours)) R.jours = [];
-          const derDate = R.jours.length ? R.jours[R.jours.length - 1].date : R.date;
+          const derDate = B.jours.length ? B.jours.map(j => j.date || '').sort().pop() : R.date;
           let prochDate = derDate || todayISO();
           try {
             const dObj = new Date(derDate || todayISO());
@@ -7465,34 +8192,39 @@
             description: ''
           };
           recalculerJour(nouvJour);
-          R.jours.push(nouvJour);
+          B.jours.push(nouvJour);
           rafraichirJoursDOM(panneau);
-          planifier();
           return;
         }
 
         const rmJ = e.target.closest('[data-rm-jour]');
         if (rmJ) {
           const idx = parseInt(rmJ.dataset.rmJour, 10);
-          if (R.jours && R.jours.length > idx) {
-            R.jours.splice(idx, 1);
+          if (B.jours.length > idx) {
+            B.jours.splice(idx, 1);
             rafraichirJoursDOM(panneau);
-            planifier();
           }
           return;
         }
 
         if (e.target.closest('[data-a="ok-ajust"]')) {
-          if (!R.multiJours) {
+          if (!B.multi) {
             const d = $('#ajDebut', panneau).value, f = $('#ajFin', panneau).value;
             const pm = Math.max(0, Math.round(parseFloat($('#ajPause', panneau).value) || 0));
             if (d && f && new Date(f) <= new Date(d)) { toast('La fin doit être après le début'); return; }
             if (d && f && pm * 60000 >= new Date(f) - new Date(d)) { toast('La pause dépasse le temps sur site'); return; }
+            R.multiJours = false;
             R.chrono.debut = d ? new Date(d).toISOString() : null;
             R.chrono.fin = f ? new Date(f).toISOString() : null;
             appliquerPauseUnique(R.chrono, pm);
           } else {
-            R.jours.forEach(recalculerJour);
+            B.jours.forEach(recalculerJour);
+            const passage = !R.multiJours;
+            R.jours = Report.trierJours(B.jours);        // relevé rangé par date
+            R.multiJours = true;
+            // passage en plusieurs jours : la journée du chrono est maintenant dans le relevé
+            // (chrono terminé), ou devient la journée en cours (chrono en marche)
+            if (passage && c.debut) { if (c.fin) R.chrono = chronoVide(); else R.chrono.jourEnCours = true; }
           }
           planifier(); rendreTout();
           e.target.closest('.sheet').remove();
@@ -7510,16 +8242,23 @@
         <img src="${p.dataUrl}" alt=""><button class="rm" data-rm="${i}">${(ICO.close && ICO.close(14)) || '✕'}</button>
         <input type="text" class="cap" value="${esc(p.legende || '')}" data-leg="${i}" placeholder="Légende"></div>`).join('') || '<p class="small">Aucune photo.</p>'}</div>
       <div class="filebtn" style="margin-top:10px"><input type="file" id="plInput" accept="image/*" capture="environment" multiple>
-        <label for="plInput">${(ICO.camera && ICO.camera(16)) || ''} Ajouter des photos</label></div>
+        <label for="plInput">${(ICO.camera && ICO.camera(16)) || ''} Prendre une photo</label></div>
+      <div class="filebtn" style="margin-top:8px"><input type="file" id="plInputGal" accept="image/*" multiple>
+        <label for="plInputGal">${(ICO.image && ICO.image(16)) || ''} Choisir dans la galerie</label></div>
       <button class="btn grey wide" style="margin-top:10px" data-a="fermer">Fermer</button></div>`, (panneau) => {
       panneau.addEventListener('input', (e) => {
         if (e.target.dataset.leg !== undefined) { R.photosLibres[+e.target.dataset.leg].legende = e.target.value; planifier(); }
       });
       panneau.addEventListener('click', (e) => {
         const rm = e.target.closest('[data-rm]');
-        if (rm) { R.photosLibres.splice(+rm.dataset.rm, 1); planifier(); e.target.closest('.sheet').remove(); feuillePhotosLibres(); return; }
+        if (rm) {
+          const retiree = R.photosLibres.splice(+rm.dataset.rm, 1)[0];
+          if (retiree && retiree.id && typeof RapportDB !== 'undefined') RapportDB.supprimerPhoto(retiree.id);
+          planifier(); e.target.closest('.sheet').remove(); feuillePhotosLibres(); return;
+        }
+        if (e.target.closest('[data-a="fermer"]')) rendreTout();      // le compteur de l'écran suit
       });
-      $('#plInput', panneau).addEventListener('change', async (e) => {
+      const ajouterPhotos = async (e) => {
         const fichiers = Array.prototype.slice.call(e.target.files || []);
         for (const f of fichiers) {
           const dataUrl = await new Promise((resolve, reject) => {
@@ -7547,7 +8286,9 @@
           }
         }
         planifier(); e.target.closest('.sheet').remove(); feuillePhotosLibres();
-      });
+      };
+      $('#plInput', panneau).addEventListener('change', ajouterPhotos);
+      $('#plInputGal', panneau).addEventListener('change', ajouterPhotos);
     });
   }
 
@@ -7736,11 +8477,12 @@
               </div>
             </div>
           </div>
-          <div class="field">
-            <label>Observations trajet (trafic, déviation…)</label>
-            <input type="text" id="trNote" value="${esc(note)}" placeholder="Ex. Trafic fluide, ou 30 min de bouchon A6">
-          </div>
         </div>
+      </div>
+
+      <div class="field" style="margin-bottom:14px">
+        <label>Observations trajet (trafic, déviation…)</label>
+        <input type="text" id="trNote" value="${esc(note)}" placeholder="Ex. Trafic fluide, ou 30 min de bouchon A6">
       </div>
 
       <!-- Récapitulatif dynamique -->
@@ -7789,6 +8531,10 @@
       const apRoute = $('#trApercuRoute', pEl);
       const apTotal = $('#trApercuTotal', pEl);
 
+      /* Le retour estimé suit l'aller tant que sa durée n'a pas été saisie à la main (avant, il
+         gardait sa première valeur : aller corrigé de 90 à 85 min, retour resté à 90). */
+      let retourSuit = !Number(tr.retourDureeMinutes) || Number(tr.retourDureeMinutes) === Number(tr.allerDureeMinutes);
+
       function mettreAJour() {
         let aM = parseInt(inAllerMin.value, 10);
         if (isNaN(aM)) {
@@ -7798,9 +8544,9 @@
         bAller.textContent = formatMin(aM || 0);
 
         let rM = parseInt(inRetMin.value, 10);
-        if (isNaN(rM) || rM <= 0) {
+        if (retourSuit || isNaN(rM) || rM <= 0) {
           rM = aM || 0;
-          if (rM > 0) inRetMin.value = rM;
+          inRetMin.value = rM > 0 ? rM : '';
         }
         bRetour.textContent = formatMin(rM || 0);
 
@@ -7834,8 +8580,9 @@
         if (e.target === inAllerHeureDep || e.target === inAllerHeureArr) {
           const m = calcDiff(inAllerHeureDep.value, inAllerHeureArr.value, inAllerDateDep.value, inAllerDateArr.value);
           inAllerMin.value = m || '';
-          if (!inRetMin.value || inRetMin.value === '0') inRetMin.value = m || '';
         }
+        // durée du retour saisie à la main : elle ne suit plus l'aller (champ vidé : elle le suit de nouveau)
+        if (e.target === inRetMin) retourSuit = !(parseInt(inRetMin.value, 10) > 0);
         mettreAJour();
       });
 
@@ -7969,6 +8716,10 @@
 
       navigator.serviceWorker.addEventListener('message', (ev) => {
         if (ev.data && ev.data.type === 'NOUVELLE_VERSION') {
+          /* Version annoncée = celle de cette page (première installation) : rien à recharger.
+             Avant, la page se rechargeait une seconde après le premier lancement, et ce qui
+             venait d'être tapé dans « Mes informations » était perdu. */
+          if (ev.data.version && window.SAV_VERSION && ev.data.version === window.SAV_VERSION) return;
           toast('Nouvelle version activée : actualisation...', 2500);
           setTimeout(() => window.location.reload(), 800);
         }
@@ -7997,8 +8748,10 @@
     Fiche: Fiche, lienFiche: lienFiche,
     mailFiche: async () => mailFiche(Fiche.depuis(R), await lienFiche(), 'Fiche'),
     // synchronisation (tests) : contenu du fichier commun en texte
-    synchro: { avec: async (texte, opts) => { const r = await synchroniserAvec(texte, opts); return { texte: r.texte, resume: r.resume, stats: r.stats }; },
-      fusion: fusionSynchro, FichierSynchro: FichierSynchro },
+    synchro: { avec: async (texte, opts) => { const r = await synchroniserAvec(texte, opts); return { texte: await r.blob.text(), resume: r.resume, stats: r.stats }; },
+      fusion: fusionSynchro, FichierSynchro: FichierSynchro,
+      // (tests) identifiants des images rangées sur cet appareil
+      images: async () => [...(await RapportDB.clesPhotos())] },
     sauver: sauver, planifier: planifier,
     pdf: pdf, docx: docx, rendreTout: rendreTout, toast: toast,
     destinatairesMail: destinatairesMail, destinatairesSAV: destinatairesSAV, destinatairesClient: destinatairesClient, destinataires: destinataires,
